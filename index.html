@@ -670,7 +670,7 @@ async function sync(interactive){if(!driveOn())return setSync('off');if(syncing)
   for(let attempt=0;;attempt++){
   let remote={},ver;try{ver=(await gjson(API+'/'+vaultId+'?fields=version&supportsAllDrives=true')).version;remote=await readJson(vaultId)}catch(e){if(e.status===404){mode='';localStorage.removeItem('kh_vault');throw new Error('ملف «عيلتي» غير موجود في Drive')}throw e}
   dead=mergeDead(dead,remote.dead);
-  M=mergeArr(M,remote.members,dead);C=mergeArr(C,remote.cars,dead);D=mergeArr(D,remote.docs,dead);
+  M=famOrder(mergeArr(M,remote.members,dead));C=mergeArr(C,remote.cars,dead);D=mergeArr(D,remote.docs,dead);
   await replaceStore('members',M);await replaceStore('cars',C);await replaceStore('docs',D);await setMeta('dead',dead);
   const now=(await gjson(API+'/'+vaultId+'?fields=version&supportsAllDrives=true')).version;
   if(now!==ver&&attempt<3)continue;
@@ -884,7 +884,11 @@ const carCard=c=>`<div class="mcard" onclick="location.hash='c/${c.id}'">${avata
 const sec=(id,title,sub,body,btn)=>`<div class="sec" id="${id}"><div class="sech"><h3>${title} <span>${sub||''}</span></h3>${btn||''}</div>${body}</div>`;
 
 /* ---------- views ---------- */
-async function load(){[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);render()}
+/* family order: the father, then the mother, then the children from the oldest to the youngest, then everyone else by age */
+function famOrder(list){const has=r=>list.some(m=>r.includes(m.rel)),husband=['الزوج','Husband'],wife=['الزوجة','Wife'],me=['أنا','Me'],kid=['ابن','بنت','Son','Daughter'];
+ const rank=m=>husband.includes(m.rel)?0:wife.includes(m.rel)?1:me.includes(m.rel)?(has(husband)?1:0):kid.includes(m.rel)?2:3;
+ return[...list].sort((a,b)=>rank(a)-rank(b)||(a.birth||'9999').localeCompare(b.birth||'9999')||String(a.name||'').localeCompare(String(b.name||''),'ar'))}
+async function load(){[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);M=famOrder(M);render()}
 function janReview(){const t=new Date(),y=String(t.getFullYear());if(t.getMonth()!==0||localStorage.getItem('kh_jan')===y||!D.length)return;localStorage.setItem('kh_jan',y);
  const old=D.filter(d=>d.expiry&&daysLeft(d.expiry)<0).length;setTimeout(()=>toast(`📅 المراجعة السنوية: ${old?old+' ورقة منتهية، جدّدها أو انقلها إلى الأرشيف':'جميع الأوراق سارية'}`),1500)}
 function render(){urls.forEach(URL.revokeObjectURL);urls=[];
@@ -1181,7 +1185,7 @@ $('#langBtn .lt').textContent=LANG==='en'?'ع':'EN';
 dmyInputs();
 homeView();
 lockBtnState();calBtn();
-openDB().then(async()=>{await unlockGate();navigator.storage?.persist?.();[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);
+openDB().then(async()=>{await unlockGate();navigator.storage?.persist?.();[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);M=famOrder(M);
  dead=await getMeta('dead')||{};trashQ=await getMeta('trash')||[];
  if(!M.length&&!C.length&&!D.length)await migrateV1();render();janReview();
  if(driveOn()){setSync('login');sync()}else{setSync('off');if(CFG.clientId&&!mode)openStart()}})
