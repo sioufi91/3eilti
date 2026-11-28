@@ -664,19 +664,20 @@ function parseDoc(raw){const T=String(raw||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤
  const f=T.match(/\b\d{3}\s*\/\s*(19|20)\d{2}\s*\/\s*\d{1,2}\s*\/\s*\d{3,8}\b/);if(f)out.file=f[0].replace(/\s/g,'');
  const T2=f?T.replace(f[0],' '):T;
  /* printed dates, with the words around them */
- const D=[];const RX=/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*((?:19|20)\d{2})|((?:19|20)\d{2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})|(\d{1,2})\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\s+((?:19|20)\d{2})/gi;
+ const D=[];const RX=/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*((?:19|20)\d{2})|((?:19|20)\d{2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})|(\d{1,2})[\s\-\/.]*(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s\-\/.,]*(\d{4}|\d{2})(?!\d)/gi;
  const MON={JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12};let m;
  while((m=RX.exec(T2))){let y,mo,d;if(m[3]){d=+m[1];mo=+m[2];y=+m[3]}else if(m[4]){y=+m[4];mo=+m[5];d=+m[6]}else{d=+m[7];mo=MON[m[8].slice(0,3).toUpperCase()];y=+m[9]}
-  if(!isoOK(y,mo,d))continue;const ctx=T2.slice(Math.max(0,m.index-45),m.index).toLowerCase();
+  const ctx=T2.slice(Math.max(0,m.index-45),m.index).toLowerCase();
+  if(y<100){const now=new Date().getFullYear()%100;y+=(/birth|ميلاد|dob/.test(ctx)&&y>now)||y>now+40?1900:2000}
+  if(!isoOK(y,mo,d))continue;
   D.push({d:iso(y,mo,d),tag:/expir|valid\s*(until|till|to)|انتهاء|صالح/.test(ctx)?'exp':/birth|ميلاد|dob/.test(ctx)?'dob':/issue|إصدار|اصدار/.test(ctx)?'iss':/\bfrom\b|start|بداية|من تاريخ/.test(ctx)?'from':/\bto\b|end|نهاية|إلى|الى/.test(ctx)?'to':''})}
  const today=todayStr();const pick=t=>D.find(x=>x.tag===t)?.d;
  out.expiry=out.expiry||pick('exp')||pick('to');out.issue=pick('iss')||pick('from');out.dob=out.dob||pick('dob');
  const rest=D.map(x=>x.d).filter(d=>d!==out.dob&&!(out.dob&&d<=out.dob)).sort();
  if(!out.expiry&&rest.length&&rest[rest.length-1]>today)out.expiry=rest[rest.length-1];
  if(!out.issue){const before=rest.filter(d=>d<(out.expiry||'9999')&&d<=today);if(before.length)out.issue=before[before.length-1]}
- if(!out.dob){const old=D.map(x=>x.d).filter(d=>d<iso(new Date().getFullYear()-1,1,1)).sort();if(old.length&&rest.length>1)out.dob=old[0]}
  /* licence / policy / contract numbers after their label */
- const lab=T.match(/(?:licen[cs]e\s*no|policy\s*(?:no|number)|traffic\s*code|t\.?\s*c\.?\s*no|ejari\s*(?:no|number)|contract\s*no)\.?\s*[:#]?\s*([A-Z0-9\/\-]{4,})/i);if(lab)out.label=lab[1];
+ const lab=T.match(/(?:licen[cs]e\s*(?:no|number)|policy\s*(?:no|number)|traffic\s*code|t\.?\s*c\.?\s*no|ejari\s*(?:no|number)|contract\s*no)\.?\s*[:#]?\s*([A-Z0-9\/\-]{4,})/i);if(lab)out.label=lab[1];
  return out}
 async function autoFill(file,quiet){const note=$('#ocrNote');if(!file)return;
  note.textContent='⏳ جارٍ قراءة بيانات المستند من الصورة…';note.classList.remove('hide');
