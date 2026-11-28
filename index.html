@@ -586,7 +586,7 @@ async function pdfToImage(file){await loadScript(PDFJS+'pdf.min.js');pdfjsLib.Gl
  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,pg=await pdf.getPage(1);
  const v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(6,1400/Math.max(v.width,v.height))});
  const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
- await pg.render({canvasContext:x,viewport:vp}).promise;const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));return new File([b],'photo.jpg',{type:'image/jpeg'})}
+ await pg.render({canvasContext:x,viewport:vp,intent:'print'}).promise;const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));return new File([b],'photo.jpg',{type:'image/jpeg'})}
 async function photoFrom(f,max){if(/pdf/i.test(f.type)||/\.pdf$/i.test(f.name)){toast('⏳ عم يحوّل الـ PDF لصورة…');try{f=await pdfToImage(f)}catch(e){alert('ما قدرت افتح ملف الـ PDF: '+e.message);return null}}return compress(f,max)}
 function toast(m){const t=document.createElement('div');t.textContent=m;t.style.cssText='position:fixed;bottom:90px;right:50%;transform:translateX(50%);background:#1f2328;color:#fff;padding:12px 18px;border-radius:12px;z-index:99;font-size:14px;max-width:90%';document.body.appendChild(t);setTimeout(()=>t.remove(),3500)}
 const show=id=>$('#'+id).classList.add('show');
