@@ -416,11 +416,11 @@ async function seal(o){const bl=[];let off=0;
 async function unseal(r){if(!r||!r._e)return r;const b=new Uint8Array(r._e),pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},MK,b.subarray(12)));
  const n=new DataView(pt.buffer,pt.byteOffset).getUint32(0),base=4+n;
  return JSON.parse(new TextDecoder().decode(pt.subarray(4,base)),(k,v)=>v&&typeof v==='object'&&typeof v.__b==='number'&&typeof v.n==='number'?new Blob([pt.slice(base+v.__b,base+v.__b+v.n)],{type:v.t}):v)}
-const dbc='BroadcastChannel' in self?new BroadcastChannel('kh_db'):null;if(dbc)dbc.onmessage=e=>{delete mirror[e.data]};
-addEventListener('storage',e=>{if(e.key==='kh_lock')location.reload()});
+const dbc='BroadcastChannel' in self?new BroadcastChannel('kh_db'):null;let wiping=false;if(dbc)dbc.onmessage=e=>{if(e.data==='__wipe'){wiping=true;try{db.close()}catch(x){}document.body.style.visibility='hidden'}else if(e.data==='__wiped')location.reload();else delete mirror[e.data]};
+addEventListener('storage',e=>{if(e.key==='kh_lock'&&!wiping)location.reload()});
 const sealing=()=>MK&&!noSeal&&localStorage.getItem('kh_lock');
 function mir(s){return mirror[s]||(mirror[s]=(async()=>{const m=new Map();for(const r of await rawAll(s)){try{m.set(r.id,await unseal(r))}catch(e){console.warn('lock: unreadable record',s,r.id)}}return m})())}
-const all=async s=>{if(MK)return[...(await mir(s)).values()].map(o=>({...o}));const a=await rawAll(s);if(a.some(r=>r&&r._e)){location.reload();await new Promise(()=>{})}return a};
+const all=async s=>{if(MK)return[...(await mir(s)).values()].map(o=>({...o}));const a=await rawAll(s);if(a.some(r=>r&&r._e)){if(localStorage.getItem('kh_lock')){location.reload();await new Promise(()=>{})}return a.filter(r=>!r._e)}return a};
 const put=async(s,o)=>{await rawPut(s,sealing()?await seal(o):o);if(mirror[s])(await mirror[s]).set(o.id,o);dbc&&dbc.postMessage(s)};
 const del=async(s,id)=>{await rawDel(s,id);if(mirror[s])(await mirror[s]).delete(id);dbc&&dbc.postMessage(s)};
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -429,7 +429,8 @@ const setMeta=(id,v)=>put('meta',{id,v});
 async function replaceStore(s,arr){const ids=new Set(arr.map(x=>x.id));for(const x of await all(s))if(!ids.has(x.id))await del(s,x.id);for(const x of arr)await put(s,x)}
 
 /* ---------- app lock: screens ---------- */
-let lockRes=null,lockBusy=false,lockTick=null,lastAct=Date.now();
+let lockRes=null,lockBusy=false,lockTick=null,lastAct=Date.now(),authUntil=0;
+const idleOver=()=>Date.now()>authUntil&&Date.now()-lastAct>idleMs();
 const lockSave=()=>localStorage.setItem('kh_lock',JSON.stringify(LK));
 const bioOK=()=>!!(self.PublicKeyCredential&&navigator.credentials&&isSecureContext);
 const idleMs=()=>((LK&&LK.idle)||2)*60000;
@@ -459,15 +460,14 @@ async function lockBioTry(){if(lockBusy||!LK.bio)return;lockBusy=true;$('#lockEr
  try{await lockDone(await unwrapMK(LK.bio,await bioKey(lub64(LK.bio.id),lub64(LK.bio.s))))}catch(e){$('#lockErr').textContent='تعذّر الفتح بالبصمة. أدخل الرمز السري.'}
  lockBusy=false}
 async function lockForgot(){if(!await ask('لا يمكن استرجاع الرمز السري ولا فتح الأوراق المحفوظة على هذا الجهاز بدونه.\nسيُحذف كل ما على هذا الجهاز، ثم تسجّل الدخول بحساب Google لاسترجاع أوراقك من Drive. الأوراق التي لم تُرفع إلى Drive ستضيع.\nهل تريد حذف بيانات هذا الجهاز؟'))return;
- try{db.close()}catch(e){}
- for(const n of['family-vault-2','family-vault'])await new Promise(r=>{const q=indexedDB.deleteDatabase(n);q.onsuccess=q.onerror=q.onblocked=r});
- Object.keys(localStorage).filter(k=>k.startsWith('kh_')&&k!=='kh_lang').forEach(k=>localStorage.removeItem(k));location.hash='';location.reload()}
-function lockNow(){if(!LK||!MK||document.body.classList.contains('locked'))return;tok=null;
- if(!document.querySelector('.ov.show')&&!syncing){location.reload();return}lockShow()}
+ dbc&&dbc.postMessage('__wipe');try{db.close()}catch(e){}await new Promise(r=>setTimeout(r,300));
+ for(const n of['family-vault-2','family-vault'])await new Promise(r=>{const q=indexedDB.deleteDatabase(n);q.onsuccess=q.onerror=r;setTimeout(r,8000)});
+ Object.keys(localStorage).filter(k=>k.startsWith('kh_')&&k!=='kh_lang').forEach(k=>localStorage.removeItem(k));dbc&&dbc.postMessage('__wiped');location.hash='';location.reload()}
+function lockNow(){if(!LK||!MK||document.body.classList.contains('locked'))return;lockShow()}
 ['pointerdown','keydown','touchstart','scroll'].forEach(e=>addEventListener(e,()=>{lastAct=Date.now()},{passive:true,capture:true}));
-setInterval(()=>{if(LK&&MK&&Date.now()-lastAct>idleMs())lockNow()},5000);
+setInterval(()=>{if(LK&&MK&&idleOver())lockNow()},5000);
 document.addEventListener('visibilitychange',()=>{if(!LK||!MK)return;if(document.hidden)document.body.classList.add('veil');
- else{document.body.classList.remove('veil');if(Date.now()-lastAct>idleMs())lockNow()}});
+ else{document.body.classList.remove('veil');if(idleOver())lockNow()}});
 /* settings */
 const lockNote=m=>{$('#lockMsg').textContent=m};
 function openLock(){lockNote('');const pin=id=>`<input id="${id}" class="pin" type="password" inputmode="${LK&&LK.kb?'text':'numeric'}" autocomplete="off" dir="ltr">`;
@@ -528,9 +528,9 @@ const driveOn=()=>mode==='drive'&&CFG.clientId&&vaultId;
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('تعذّر تحميل '+src));document.head.appendChild(s)})}
 async function initGis(){if(tc)return;await loadScript('https://accounts.google.com/gsi/client');
  tc=google.accounts.oauth2.initTokenClient({client_id:CFG.clientId,scope:CFG.scope+(localStorage.getItem('kh_cal')==='1'?' '+CAL_SCOPE:''),callback:()=>{}})}
-async function token(interactive){if(tok&&Date.now()<tokExp-60000)return tok;await initGis();
+async function token(interactive){if(tok&&Date.now()<tokExp-60000)return tok;await initGis();authUntil=Date.now()+600000;
  return new Promise((res,rej)=>{tc.callback=r=>{if(r.error)return rej(new Error(r.error));tok=r.access_token;tokScope=r.scope||'';tokExp=Date.now()+r.expires_in*1000;res(tok)};
-  tc.error_callback=e=>rej(new Error(e.type||'popup'));tc.requestAccessToken({prompt:interactive?'select_account':'',login_hint:userEmail||undefined})})}
+  tc.error_callback=e=>rej(new Error(e.type||'popup'));tc.requestAccessToken({prompt:interactive?'select_account':'',login_hint:userEmail||undefined})}).finally(()=>{authUntil=0;lastAct=Date.now()})}
 async function gfetch(url,opt={}){const t=await token();const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+t}});
  if(r.status===401){tok=null;throw Object.assign(new Error('auth'),{status:401})}
  if(!r.ok){const e=new Error('Drive '+r.status);e.status=r.status;throw e}return r}
