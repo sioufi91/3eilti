@@ -183,6 +183,7 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
   <button onclick="closeOv('addOv');openCar()"><i>🚗</i>سيارة</button>
   <button onclick="closeOv('addOv');openDoc(null,{kind:'insurance'})"><i>🛡️</i>تأمين / مرفق سيارة</button>
   <button onclick="closeOv('addOv');openDoc(null,{kind:'other'})"><i>📁</i>مستند تاني</button>
+  <button onclick="closeOv('addOv');openDoc(null,{kind:'school'})"><i>🎓</i>شهادة دراسية</button>
  </div>
  <div class="acts"><button class="btn soft" onclick="closeOv('addOv')">إلغاء</button></div>
 </div></div>
@@ -280,6 +281,10 @@ const K={
  license:{n:'رخصة قيادة',i:'🚘',g:'m',num:'رقم الرخصة',exp:'تاريخ الانتهاء'},
  pdoc:{n:'مستند شخصي',i:'📄',g:'m',title:'اسم المستند (شهادة، تأمين صحي…)',num:'الرقم',exp:'تاريخ الانتهاء (إذا في)'},
  vaccine:{n:'لقاح',i:'💉',g:'m',title:'اسم اللقاح / الجرعة',date:'تاريخ أخذه',exp:'موعد الجرعة الجاية (إذا في)',due:1},
+ school:{n:'شهادة مدرسية',i:'🎓',g:'m',title:'الصف واسم المدرسة (مثلاً: G12 مدرسة الخان)',date:'تاريخ الإصدار'},
+ degree:{n:'شهادة جامعية',i:'🎓',g:'m',title:'الدرجة والتخصص (مثلاً: BSc هندسة مدنية)',date:'تاريخ التخرج'},
+ transcript:{n:'كشف علامات',i:'📊',g:'m',title:'لأي شهادة؟',date:'تاريخ الإصدار'},
+ equiv:{n:'معادلة شهادة',i:'📜',g:'m',title:'لأي شهادة؟',num:'رقم المعادلة',date:'تاريخ الإصدار'},
  property:{n:'ملكية',i:'🏛️',g:'property',title:'اسم العقار (مثلاً: شقة الخان)',num:'رقم الأرض / الوحدة',date:'تاريخ التملّك',amount:'القيمة (درهم)'},
  lease:{n:'عقد إيجار',i:'🏠',g:'lease',title:'اسم العقار',num:'رقم إيجاري',date:'بداية العقد',exp:'نهاية العقد',amount:'الإيجار السنوي (درهم)',chq:1},
  mulkiya:{n:'ملكية السيارة',i:'🚗',g:'c',num:'رقم الملكية',exp:'انتهاء التسجيل'},
@@ -512,6 +517,7 @@ function memberView(m){
   <div class="acts"><button class="btn pri" onclick="openMerge('m','${m.id}')">📎 دمج ملفاته بـ PDF</button><button class="btn soft" onclick="openMember('${m.id}')">✏️ تعديل</button><button class="btn danger" onclick="delMember('${m.id}')">🗑️</button></div></div>`+
  sec('base','🪪 الأوراق الأساسية','','<div class="grid">'+photoCard+slotGrid(m.id,['eid','passport'])+(pp?addCard('🛂 أضف جواز تاني (جنسية تانية)',`openDoc(null,{kind:'passport',owner:'${m.id}'})`):'')+slotGrid(m.id,['visa','license'])+'</div>')+
  sec('more','📄 مستندات تانية','شهادة ميلاد، شهادات، تأمين صحي…',`<div class="grid">${others.map(d=>docCard(d,false)).join('')}${addCard('👶 أضف شهادة ميلاد',`openDoc(null,{kind:'birth',owner:'${m.id}'})`)}${addCard('📄 أضف مستند تاني',`openDoc(null,{kind:'pdoc',owner:'${m.id}'})`)}</div>`)+
+ sec('edu','🎓 التعليم','شهادات مدرسية وجامعية',`<div class="grid">${docsOf(m.id,['school','degree','transcript','equiv']).map(d=>docCard(d,false)).join('')}${addCard('🎓 أضف شهادة مدرسية',`openDoc(null,{kind:'school',owner:'${m.id}'})`)}${addCard('🎓 أضف شهادة جامعية',`openDoc(null,{kind:'degree',owner:'${m.id}'})`)}${addCard('📊 أضف كشف علامات',`openDoc(null,{kind:'transcript',owner:'${m.id}'})`)}${addCard('📜 أضف معادلة',`openDoc(null,{kind:'equiv',owner:'${m.id}'})`)}</div>`)+
  (isChild(m)||vacs.length?sec('vacs','💉 اللقاحات','',`<div class="grid">${vacs.map(d=>docCard(d,false)).join('')}${addCard('أضف لقاح',`openDoc(null,{kind:'vaccine',owner:'${m.id}'})`)}</div>`):'');
 }
 function carView(c){const others=docsOf(c.id,['cardoc']);
