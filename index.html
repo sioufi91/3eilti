@@ -195,6 +195,7 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
  <input type="file" id="memPh" accept="image/*" hidden>
  <div class="row">
   <div><label>الاسم</label><input id="memName"></div>
+  <div><label>الاسم الأول بالإنجليزي (متل الجواز)</label><input id="memEn" dir="ltr" placeholder="AHMAD"></div>
   <div><label>العلاقة</label><select id="memRel"><option>أنا</option><option>الزوجة</option><option>الزوج</option><option>ابن</option><option>بنت</option><option>الأب</option><option>الأم</option><option>أخرى</option></select></div>
  </div>
  <label>تاريخ الميلاد (متل ما مكتوب بالجواز)</label><input type="date" id="memBirth">
@@ -211,6 +212,7 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
   <div><label>اسم السيارة</label><input id="carName" placeholder="مثلاً: باترول أبيض"></div>
   <div><label>رقم اللوحة</label><input id="carPlate"></div>
  </div>
+ <label>اسم السيارة بالإنجليزي (لأسماء الملفات)</label><input id="carEn" dir="ltr" placeholder="PATROL">
  <label>باسم مين؟</label><select id="carOwner"></select>
  <label>ملاحظات</label><textarea id="carNotes"></textarea>
  <div class="acts"><button class="btn pri" onclick="saveCar()">💾 حفظ</button><button class="btn soft" onclick="closeOv('carOv')">إلغاء</button></div>
@@ -224,6 +226,7 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
   <div id="wOwner"><label id="lOwner">لمين؟</label><select id="dOwner"></select></div>
  </div>
  <div id="wTitle"><label id="lTitle">الاسم</label><input id="dTitle"></div>
+ <div id="wCode" class="hide"><label id="lCode">رمز العقار بالإنجليزي</label><input id="dCode" dir="ltr" placeholder="SAMA-1204"></div>
  <div id="wNum"><label id="lNum">الرقم</label><input id="dNum"></div>
  <div class="row">
   <div id="wDate"><label id="lDate">التاريخ</label><input type="date" id="dDate"></div>
@@ -286,8 +289,8 @@ const K={
  degree:{n:'شهادة جامعية',i:'🎓',g:'m',title:'الدرجة والتخصص (مثلاً: BSc هندسة مدنية)',date:'تاريخ التخرج'},
  transcript:{n:'كشف علامات',i:'📊',g:'m',title:'لأي شهادة؟',date:'تاريخ الإصدار'},
  equiv:{n:'معادلة شهادة',i:'📜',g:'m',title:'لأي شهادة؟',num:'رقم المعادلة',date:'تاريخ الإصدار'},
- property:{n:'ملكية',i:'🏛️',g:'property',title:'اسم العقار (مثلاً: شقة الخان)',num:'رقم الأرض / الوحدة',date:'تاريخ التملّك',amount:'القيمة (درهم)'},
- lease:{n:'عقد إيجار',i:'🏠',g:'lease',title:'اسم العقار',num:'رقم إيجاري',date:'بداية العقد',exp:'نهاية العقد',amount:'الإيجار السنوي (درهم)',chq:1},
+ property:{n:'ملكية',i:'🏛️',g:'property',code:'رمز العقار بالإنجليزي (مثلاً ALAIN-LAND)',title:'اسم العقار (مثلاً: شقة الخان)',num:'رقم الأرض / الوحدة',date:'تاريخ التملّك',amount:'القيمة (درهم)'},
+ lease:{n:'عقد إيجار',i:'🏠',g:'lease',code:'رمز البيت بالإنجليزي (مثلاً SAMA-1204)',title:'اسم العقار',num:'رقم إيجاري',date:'بداية العقد',exp:'نهاية العقد',amount:'الإيجار السنوي (درهم)',chq:1},
  mulkiya:{n:'ملكية السيارة',i:'🚗',g:'c',num:'رقم الملكية',exp:'انتهاء التسجيل'},
  insurance:{n:'تأمين السيارة',i:'🛡️',g:'c',title:'شركة التأمين',num:'رقم البوليصة',exp:'تاريخ الانتهاء',amount:'قيمة التأمين (درهم)'},
  inspection:{n:'الفحص',i:'🔧',g:'c',date:'تاريخ الفحص',exp:'الفحص الجاي'},
@@ -343,6 +346,66 @@ const readJson=id=>gjson(API+'/'+id+'?alt=media&supportsAllDrives=true');
 const getMedia=async id=>(await gfetch(API+'/'+id+'?alt=media&supportsAllDrives=true')).blob();
 const trashFile=id=>gfetch(API+'/'+id+'?supportsAllDrives=true',jbody('PATCH',{trashed:true}));
 
+
+/* ---------- archive law v1.1: folders + file names ---------- */
+const AR={'ا':'A','أ':'A','إ':'E','آ':'A','ب':'B','ت':'T','ث':'TH','ج':'J','ح':'H','خ':'KH','د':'D','ذ':'TH','ر':'R','ز':'Z','س':'S','ش':'SH','ص':'S','ض':'D','ط':'T','ظ':'Z','ع':'A','غ':'GH','ف':'F','ق':'Q','ك':'K','ل':'L','م':'M','ن':'N','ه':'H','ة':'A','و':'W','ي':'Y','ى':'A','ئ':'E','ؤ':'O','ء':''};
+const slug=(s,max=30)=>[...String(s||'').trim()].map(c=>{const n='٠١٢٣٤٥٦٧٨٩'.indexOf(c);return n>=0?n:(AR[c]??c)}).join('').toUpperCase().normalize('NFKD').replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,max).replace(/-+$/,'');
+const NAT=[['سوري','SYR'],['كندي','CAN'],['إمارات','ARE'],['امارات','ARE'],['أردن','JOR'],['اردن','JOR'],['لبنان','LBN'],['لبناني','LBN'],['فلسطين','PSE'],['مصر','EGY'],['سعود','SAU'],['عراق','IRQ'],['ترك','TUR'],['أمريك','USA'],['امريك','USA'],['بريطان','GBR'],['ألمان','DEU'],['المان','DEU'],['فرنس','FRA'],['سويد','SWE'],['هولند','NLD'],['أسترال','AUS'],['استرال','AUS'],['قطر','QAT'],['كويت','KWT'],['عمان','OMN'],['بحرين','BHR'],['يمن','YEM'],['سودان','SDN'],['مغرب','MAR'],['تونس','TUN'],['جزائر','DZA'],['ليبي','LBY']];
+const natCode=t=>{t=String(t||'');for(const[a,c]of NAT)if(t.includes(a))return c;const l=slug(t,12);return/^[A-Z]{3}$/.test(l)?l:l};
+const memCode=m=>m?(slug(m.en,24)||slug(String(m.name||'').split(/\s+/)[0],24)||'MEMBER'):'UNKNOWN';
+const carCode=c=>c?([slug(c.en||c.name,16),slug(c.plate,14).replace(/-/g,'')].filter(Boolean).join('-')||'CAR'):'UNKNOWN-CAR';
+const propCode=d=>slug(d.code,24)||slug(d.title,24)||'PROPERTY';
+const EDU=['school','degree','transcript','equiv'];
+const TC={eid:'EID',passport:'PASS',visa:'VISA',birth:'BIRTH',license:'DL',pdoc:'DOC',vaccine:'VAX',school:'SCHOOL',degree:'DEGREE',transcript:'TRANSCRIPT',equiv:'EQUIV',property:'DEED',lease:'LEASE',mulkiya:'MULKIYA',insurance:'CAR-INS',inspection:'TEST',cardoc:'DOC',other:'DOC'};
+const memPath=(m,sub='مستندات_رسمية')=>['01_الأفراد',memCode(m),sub];
+function docPath(d){const g=K[d.kind].g;
+ if(g==='m')return memPath(mem(d.owner),d.kind==='vaccine'?'لقاحات':EDU.includes(d.kind)?'تعليم':'مستندات_رسمية');
+ if(g==='c')return['03_السيارات',carCode(car(d.owner))];
+ if(d.kind==='property')return['02_البيت_والعقارات','سندات_تمليك'];
+ if(d.kind==='lease')return['02_البيت_والعقارات','عقود_إيجار',propCode(d)];
+ return['04_العيلة']}
+const arcOf=p=>p[0]==='01_الأفراد'?[p[0],p[1],'_أرشيف']:[...p,'_أرشيف'];
+const extOf=f=>/pdf/.test(f.mime||f.type||'')?'pdf':/png/.test(f.mime||f.type||'')?'png':'jpg';
+function docBase(d){const k=d.kind,g=K[k].g,t=d.title||'';let type=TC[k]||'DOC',det='';
+ if(k==='passport')det=natCode(t);
+ else if(k==='pdoc'&&/تأمين|insurance/i.test(t))type='HEALTH-INS';
+ else if(k==='cardoc'&&/صيان|service/i.test(t))type='SERVICE';
+ else if(k==='cardoc'&&/مخالف|fine/i.test(t))type='FINE';
+ else if(!['eid','visa','birth','license','mulkiya','inspection','property','lease'].includes(k))det=slug(t);
+ const owner=g==='m'?memCode(mem(d.owner)):g==='c'?carCode(car(d.owner)):g==='other'?'FAMILY':propCode(d);
+ const dt=k==='lease'?[d.date,d.expiry&&'exp-'+d.expiry]:k==='vaccine'?[d.date]:[d.expiry?'exp-'+d.expiry:d.date];
+ return[type,owner,det,...dt].filter(Boolean).join('_')}
+function lawNames(d){const fs=d.files||[],b=docBase(d),n=fs.length;
+ return fs.map((f,i)=>b+(n<2?'':d.kind==='eid'&&n===2?(i?'_B':'_F'):'_p'+(i+1))+'.'+extOf(f))}
+const SKEL=[['00_البيانات'],['01_الأفراد'],['02_البيت_والعقارات','عقود_إيجار'],['02_البيت_والعقارات','سندات_تمليك'],['03_السيارات'],['04_العيلة']];
+let FC={};try{FC=JSON.parse(localStorage.getItem('kh_fc')||'{}')}catch(e){}
+async function folderAt(path){let parent=folderId,key=folderId;
+ for(const name of path){key+='/'+name;let id=FC[key];
+  if(!id){const q=encodeURIComponent(`name='${name.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}' and '${parent}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+   const f=(await gjson(API+'?q='+q+'&fields=files(id)&orderBy=createdTime&supportsAllDrives=true&includeItemsFromAllDrives=true')).files||[];
+   id=f[0]?.id||(await gjson(API+'?fields=id&supportsAllDrives=true',jbody('POST',{name,mimeType:'application/vnd.google-apps.folder',parents:[parent]}))).id;
+   FC[key]=id;localStorage.setItem('kh_fc',JSON.stringify(FC))}
+  parent=id}
+ return parent}
+const forgetFolders=()=>{FC={};localStorage.removeItem('kh_fc')};
+/* put an existing Drive file in its place with its law name; returns the key to remember */
+async function placeFile(fileId,name,path,cur){const par=await folderAt(path),key=par+'/'+name;if(name!=null&&cur===key)return key;
+ const meta=await gjson(API+'/'+fileId+'?fields=name,parents&supportsAllDrives=true');const ps=meta.parents||[];if(name==null)name=meta.name;
+ if(meta.name!==name||!ps.includes(par)||ps.length>1){const rm=ps.filter(p=>p!==par).join(',');
+  await gfetch(API+'/'+fileId+'?supportsAllDrives=true&fields=id'+(ps.includes(par)?'':'&addParents='+par)+(rm?'&removeParents='+rm:''),jbody('PATCH',{name}))}
+ return key}
+const retry404=async fn=>{try{return await fn()}catch(e){if(e.status!==404)throw e;forgetFolders();return fn()}};
+async function buildTree(){
+ for(const p of SKEL)await folderAt(p);
+ for(const m of M){for(const sub of['مستندات_رسمية','تعليم','_أرشيف'])await folderAt(memPath(m,sub));if(isChild(m))await folderAt(memPath(m,'لقاحات'))}
+ for(const c of C)await folderAt(['03_السيارات',carCode(c),'_أرشيف']);
+ for(const d of D)if(d.kind==='lease')await folderAt(['02_البيت_والعقارات','عقود_إيجار',propCode(d),'_أرشيف'])}
+/* the vault file lives in 00_البيانات; if we were handed that folder, step up to the family root */
+async function fixRoot(){if(localStorage.getItem('kh_root')===folderId)return;
+ const f=await gjson(API+'/'+folderId+'?fields=name,parents&supportsAllDrives=true');
+ if(f.name==='00_البيانات'&&f.parents?.[0]){folderId=f.parents[0];localStorage.setItem('kh_folder',folderId)}
+ localStorage.setItem('kh_root',folderId)}
+
 /* serialize / merge (pure functions) */
 const stripFiles=fs=>(fs||[]).map(({blob,...r})=>r);
 function serialize(){return{v:3,app:'khazna',saved:Date.now(),dead,
@@ -360,12 +423,20 @@ function mergeArr(local,remote,dd){const m=new Map(local.map(x=>[x.id,x]));
 function setSync(s,msg){const el=$('#sync');if(!el)return;const t={off:'💻 على هالجهاز بس',ok:'☁️ متزامن مع Drive',saving:'⏳ عم يحفظ…',login:'🔄 اضغط لتتصل بـ Drive',err:'⚠️ ما تزامن، اضغط لتعيد'}[s];
  el.textContent=t+(msg?' ('+msg+')':'');el.dataset.s=s;$('#shareBtn').classList.toggle('hide',!driveOn())}
 function queueSync(){if(!driveOn())return;clearTimeout(syncTimer);syncTimer=setTimeout(sync,700)}
-const fname=(d,i,f)=>`${dTitle(d)}${ownerName(d)?' - '+ownerName(d):''}${i?' ('+(i+1)+')':''}.${(f.mime||'').includes('pdf')?'pdf':'jpg'}`;
 async function sync(interactive){if(!driveOn())return setSync('off');if(syncing){again=true;return}syncing=true;setSync('saving');
  try{await token();
-  for(const m of M)if(m.photo&&!m.photoD){m.photoD=await uploadBlob(m.photo,'صورة '+m.name+'.jpg',folderId);await put('members',m)}
-  for(const c of C)if(c.photo&&!c.photoD){c.photoD=await uploadBlob(c.photo,'سيارة '+c.name+'.jpg',folderId);await put('cars',c)}
-  for(const d of D){let ch=false;for(const[i,f]of(d.files||[]).entries())if(f.blob&&!f.driveId){f.driveId=await uploadBlob(f.blob,fname(d,i,f),folderId);ch=true}if(ch)await put('docs',d)}
+  await fixRoot();await retry404(buildTree);
+  const vk=localStorage.getItem('kh_vplace');try{const k=await retry404(()=>placeFile(vaultId,CFG.vaultName,['00_البيانات'],vk));localStorage.setItem('kh_vplace',k)}catch(e){console.warn('vault place',e)}
+  const one=async(store,rec,blobKey,idKey,keyKey,name,path)=>{try{
+    if(rec[blobKey]&&!rec[idKey]){rec[idKey]=await retry404(async()=>uploadBlob(rec[blobKey],name,await folderAt(path)));rec[keyKey]=FC[folderId+'/'+path.join('/')]+'/'+name;return true}
+    if(rec[idKey]){const k=await retry404(()=>placeFile(rec[idKey],name,path,rec[keyKey]));if(k!==rec[keyKey]){rec[keyKey]=k;return true}}
+   }catch(e){if(e.status===404)missing.add(rec[idKey]);else if(e.status===401)throw e;else console.warn('place',e)}return false};
+  const placeAll=async()=>{let any=false;
+  for(const m of M)if(await one('members',m,'photo','photoD','photoK','PHOTO_'+memCode(m)+'.jpg',memPath(m))){await put('members',m);any=true}
+  for(const c of C)if(await one('cars',c,'photo','photoD','photoK','PHOTO_'+carCode(c)+'.jpg',['03_السيارات',carCode(c)])){await put('cars',c);any=true}
+  for(const d of D){let ch=false;const ns=lawNames(d),p=docPath(d);for(const[i,f]of(d.files||[]).entries())if(await one('docs',f,'blob','driveId','dk',ns[i],p))ch=true;if(ch){await put('docs',d);any=true}}
+  return any};
+  await placeAll();
   for(let attempt=0;;attempt++){
   let remote={},ver;try{ver=(await gjson(API+'/'+vaultId+'?fields=version&supportsAllDrives=true')).version;remote=await readJson(vaultId)}catch(e){if(e.status===404){mode='';localStorage.removeItem('kh_vault');throw new Error('ملف «عيلتي» مش موجود بالدرايف')}throw e}
   dead=mergeDead(dead,remote.dead);
@@ -374,11 +445,14 @@ async function sync(interactive){if(!driveOn())return setSync('off');if(syncing)
   const now=(await gjson(API+'/'+vaultId+'?fields=version&supportsAllDrives=true')).version;
   if(now!==ver&&attempt<3)continue;
   await writeJson(vaultId,serialize());break}
-  const tq=[...trashQ];trashQ=[];await setMeta('trash',[]);for(const id of tq)try{await trashFile(id)}catch(e){}
+  await buildTree();if(await placeAll())again=true;
+  const tq=[...trashQ];trashQ=[];await setMeta('trash',[]);
+  for(const it of tq)try{if(typeof it==='string')await trashFile(it);else await retry404(()=>placeFile(it.id,null,it.p))}catch(e){if(e.status!==404)console.warn('archive',e)}
   setSync('ok');localStorage.setItem('kh_last',Date.now())}
  catch(e){console.warn(e);setSync(e.status===401||/popup|auth|access_denied/.test(e.message)?'login':'err',e.status===401?'':e.message.slice(0,40));tok=e.status===401?null:tok}
  finally{syncing=false;render();if(again){again=false;queueSync()}}}
-async function markDead(id,files){dead[id]=Date.now();await setMeta('dead',dead);for(const f of files||[])if(f)trashQ.push(f);await setMeta('trash',trashQ)}
+async function markDead(id,items){dead[id]=Date.now();await setMeta('dead',dead);for(const it of items||[])if(it&&it.id)trashQ.push(it);await setMeta('trash',trashQ)}
+const docArc=d=>{const p=arcOf(docPath(d));return(d.files||[]).filter(f=>f.driveId).map(f=>({id:f.driveId,p}))};
 
 /* lazy-load pictures stored on Drive */
 let rerender=null;
@@ -472,6 +546,8 @@ const sec=(id,title,sub,body,btn)=>`<div class="sec" id="${id}"><div class="sech
 
 /* ---------- views ---------- */
 async function load(){[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);render()}
+function janReview(){const t=new Date(),y=String(t.getFullYear());if(t.getMonth()!==0||localStorage.getItem('kh_jan')===y||!D.length)return;localStorage.setItem('kh_jan',y);
+ const old=D.filter(d=>d.expiry&&daysLeft(d.expiry)<0).length;setTimeout(()=>toast(`📅 المراجعة السنوية: ${old?old+' ورقة منتهية، جدّدها أو انقلها للأرشيف':'كل الأوراق ماشية تمام'}`),1500)}
 function render(){urls.forEach(URL.revokeObjectURL);urls=[];
  const withExp=D.filter(d=>d.expiry),c={exp:0,soon:0,ok:0};
  withExp.forEach(d=>{const s=status(d.expiry);if(s==='exp')c.exp++;else if(s==='ok')c.ok++;else c.soon++});
@@ -534,30 +610,30 @@ function statusView(s){const t={exp:'⛔ المنتهية والمتأخرة',so
 
 /* quick photo for member */
 const qp=document.createElement('input');qp.type='file';qp.accept='image/*';qp.id='quickPh';qp.hidden=true;document.body.appendChild(qp);
-qp.onchange=async()=>{const f=qp.files[0];qp.value='';if(!f)return;const m=mem(qp.dataset.id);m.photo=await compress(f,900);if(m.photoD)trashQ.push(m.photoD);m.photoD='';m.u=Date.now();await put('members',m);render();queueSync()};
+qp.onchange=async()=>{const f=qp.files[0];qp.value='';if(!f)return;const m=mem(qp.dataset.id);m.photo=await compress(f,900);if(m.photoD)trashQ.push({id:m.photoD,p:arcOf(memPath(m))});m.photoD='';m.photoK='';m.u=Date.now();await put('members',m);render();queueSync()};
 
 /* ---------- member form ---------- */
 function setAv(el,blob,emoji){el.style.backgroundImage=blob?`url('${URL.createObjectURL(blob)}')`:'';el.textContent=blob?'':emoji}
 function openMember(id){const m=id?mem(id):null;editing=m;memPhoto=m?.photo||null;$('#memT').textContent=m?'تعديل '+m.name:'فرد جديد';
- $('#memName').value=m?.name||'';$('#memRel').value=m?.rel||(M.length?'ابن':'أنا');$('#memBirth').value=m?.birth||'';setAv($('#memAv'),memPhoto,'📷');show('memOv');setTimeout(()=>$('#memName').focus(),50)}
+ $('#memName').value=m?.name||'';$('#memEn').value=m?.en||'';$('#memRel').value=m?.rel||(M.length?'ابن':'أنا');$('#memBirth').value=m?.birth||'';setAv($('#memAv'),memPhoto,'📷');show('memOv');setTimeout(()=>$('#memName').focus(),50)}
 $('#memPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){memPhoto=await compress(f,900);setAv($('#memAv'),memPhoto,'📷')}};
 async function saveMember(){const name=$('#memName').value.trim();if(!name)return alert('اكتب الاسم');
- const m={...(editing||{id:uid()}),name,rel:$('#memRel').value,birth:$('#memBirth').value,photo:memPhoto,u:Date.now()};if(editing&&editing.photo!==memPhoto){if(m.photoD)trashQ.push(m.photoD);m.photoD=''}
+ const m={...(editing||{id:uid()}),name,en:$('#memEn').value.trim(),rel:$('#memRel').value,birth:$('#memBirth').value,photo:memPhoto,u:Date.now()};if(editing&&editing.photo!==memPhoto){if(m.photoD)trashQ.push({id:m.photoD,p:arcOf(memPath(editing))});m.photoD='';m.photoK=''}
  await put('members',m);closeOv('memOv');await load();queueSync();if(!editing)location.hash='m/'+m.id;toast('انحفظ ✔')}
-async function delMember(id){const n=docsOf(id).length;if(!confirm(`أكيد بدك تحذف ${mem(id).name}${n?` مع ${n} مستند إله`:''}؟ ما في رجعة.`))return;
- for(const d of docsOf(id)){await markDead(d.id,(d.files||[]).map(f=>f.driveId));await del('docs',d.id)}await markDead(id,[mem(id).photoD]);await del('members',id);location.hash='';await load();queueSync()}
+async function delMember(id){const n=docsOf(id).length;if(!confirm(`أكيد بدك تحذف ${mem(id).name}${n?` مع ${n} مستند إله`:''}؟${driveOn()?' أوراقه ما بتنمسح من الدرايف، بتنتقل لمجلد _أرشيف تبعه.':' ما في رجعة.'}`))return;
+ for(const d of docsOf(id)){await markDead(d.id,docArc(d));await del('docs',d.id)}await markDead(id,[{id:mem(id).photoD,p:arcOf(memPath(mem(id)))}]);await del('members',id);location.hash='';await load();queueSync()}
 
 /* ---------- car form ---------- */
 function openCar(id){const c=id?car(id):null;editing=c;carPhoto=c?.photo||null;$('#carT').textContent=c?'تعديل السيارة':'سيارة جديدة';
- $('#carName').value=c?.name||'';$('#carPlate').value=c?.plate||'';$('#carNotes').value=c?.notes||'';
+ $('#carName').value=c?.name||'';$('#carPlate').value=c?.plate||'';$('#carEn').value=c?.en||'';$('#carNotes').value=c?.notes||'';
  $('#carOwner').innerHTML='<option value="">—</option>'+M.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');$('#carOwner').value=c?.owner||'';
  setAv($('#carAv'),carPhoto,'🚗');show('carOv')}
 $('#carPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){carPhoto=await compress(f,1200);setAv($('#carAv'),carPhoto,'🚗')}};
 async function saveCar(){const name=$('#carName').value.trim();if(!name)return alert('اكتب اسم السيارة');
- const c={...(editing||{id:uid()}),name,plate:$('#carPlate').value.trim(),owner:$('#carOwner').value,notes:$('#carNotes').value.trim(),photo:carPhoto,u:Date.now()};if(editing&&editing.photo!==carPhoto){if(c.photoD)trashQ.push(c.photoD);c.photoD=''}
+ const c={...(editing||{id:uid()}),name,en:$('#carEn').value.trim(),plate:$('#carPlate').value.trim(),owner:$('#carOwner').value,notes:$('#carNotes').value.trim(),photo:carPhoto,u:Date.now()};if(editing&&editing.photo!==carPhoto){if(c.photoD)trashQ.push({id:c.photoD,p:['03_السيارات',carCode(editing),'_أرشيف']});c.photoD='';c.photoK=''}
  await put('cars',c);closeOv('carOv');await load();queueSync();if(!editing)location.hash='c/'+c.id;toast('انحفظ ✔')}
 async function delCar(id){const n=docsOf(id).length;if(!confirm(`أكيد بدك تحذف السيارة${n?` مع ${n} مرفق`:''}؟`))return;
- for(const d of docsOf(id)){await markDead(d.id,(d.files||[]).map(f=>f.driveId));await del('docs',d.id)}await markDead(id,[car(id).photoD]);await del('cars',id);location.hash='';await load();queueSync()}
+ for(const d of docsOf(id)){await markDead(d.id,docArc(d));await del('docs',d.id)}await markDead(id,[{id:car(id).photoD,p:['03_السيارات',carCode(car(id)),'_أرشيف']}]);await del('cars',id);location.hash='';await load();queueSync()}
 
 /* ---------- doc form ---------- */
 function openDoc(id,pre={}){const d=id?D.find(x=>x.id===id):null;editing=d;const kind=d?.kind||pre.kind||'other';const g=K[kind].g;
@@ -570,10 +646,10 @@ function openDoc(id,pre={}){const d=id?D.find(x=>x.id===id):null;editing=d;const
  $('#dOwner').innerHTML=owners.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('');
  $('#dOwner').value=d?.owner||pre.owner||(location.hash.match(/^#[mc]\/(.+)/)||[])[1]||owners[0]?.id||'';if(!$('#dOwner').value&&owners[0])$('#dOwner').value=owners[0].id;
  $('#wOwner').classList.toggle('hide',!owners.length);$('#lOwner').textContent=g==='c'?'أي سيارة؟':'لمين؟';
- $('#dTitle').value=d?.title||'';$('#dNum').value=d?.number||'';$('#dDate').value=d?.date||'';$('#dExp').value=d?.expiry||'';$('#dAmt').value=d?.amount||'';$('#dChq').value=d?.cheques||'';$('#dNotes').value=d?.notes||'';
+ $('#dTitle').value=d?.title||'';$('#dNum').value=d?.number||'';$('#dCode').value=d?.code||'';$('#dDate').value=d?.date||'';$('#dExp').value=d?.expiry||'';$('#dAmt').value=d?.amount||'';$('#dChq').value=d?.cheques||'';$('#dNotes').value=d?.notes||'';
  formFiles=d?[...(d.files||[])]:[];drawFiles();docFields();$('#docT').textContent=d?'تعديل':'إضافة '+K[kind].n;closeOv('viewOv');show('docOv')}
 function docFields(){const k=K[$('#dKind').value];const set=(w,l,txt)=>{$('#'+w).classList.toggle('hide',!txt);if(txt&&l)$('#'+l).textContent=txt};
- set('wTitle','lTitle',k.title||'اسم مختصر (اختياري)');set('wNum','lNum',k.num);set('wDate','lDate',k.date);set('wExp','lExp',k.exp);set('wAmt','lAmt',k.amount);$('#wChq').classList.toggle('hide',!k.chq);
+ set('wTitle','lTitle',k.title||'اسم مختصر (اختياري)');set('wNum','lNum',k.num);set('wCode','lCode',k.code);set('wDate','lDate',k.date);set('wExp','lExp',k.exp);set('wAmt','lAmt',k.amount);$('#wChq').classList.toggle('hide',!k.chq);
  $('#wTitle').classList.toggle('hide',!k.title&&k.g==='m')}
 function drawFiles(){$('#fList').innerHTML=formFiles.map((f,i)=>{let bg='',lab=f.blob?'📄 PDF':'☁️';if(f.blob&&f.mime.startsWith('image/')){bg=`style="background-image:url('${URL.createObjectURL(f.blob)}')"`;lab=''}return`<div class="f" ${bg}>${lab}<button onclick="formFiles.splice(${i},1);drawFiles()">×</button></div>`}).join('')}
 async function addFiles(list){for(const f of list){const c=await compress(f);formFiles.push({name:c.name||f.name,mime:c.type||f.type,blob:c})}drawFiles()}
@@ -583,9 +659,13 @@ drop.ondrop=e=>{e.preventDefault();drop.classList.remove('hover');addFiles(e.dat
 async function saveDoc(){const kind=$('#dKind').value,k=K[kind];
  if(k.title&&!['pdoc','cardoc','insurance'].includes(kind)&&kind!=='other'&&!$('#dTitle').value.trim()&&['property','lease','vaccine'].includes(kind))return alert('اكتب '+k.title);
  const d={id:editing?.id||uid(),created:editing?.created||Date.now(),kind,owner:['m','c'].includes(k.g)?$('#dOwner').value:'',
-  title:$('#dTitle').value.trim(),number:k.num?$('#dNum').value.trim():'',date:k.date?$('#dDate').value:'',expiry:k.exp?$('#dExp').value:'',
+  title:$('#dTitle').value.trim(),code:k.code?$('#dCode').value.trim():'',number:k.num?$('#dNum').value.trim():'',date:k.date?$('#dDate').value:'',expiry:k.exp?$('#dExp').value:'',
   amount:k.amount?$('#dAmt').value.trim():'',cheques:k.chq?$('#dChq').value.trim():'',notes:$('#dNotes').value.trim(),files:formFiles.map(f=>({fid:f.fid||uid(),...f})),u:Date.now()};
- for(const f of editing?.files||[])if(f.driveId&&!d.files.some(x=>x.driveId===f.driveId))trashQ.push(f.driveId);
+ for(const f of editing?.files||[])if(f.driveId&&!d.files.some(x=>x.driveId===f.driveId))trashQ.push({id:f.driveId,p:arcOf(docPath(editing))});
+ const RENEW=['eid','passport','visa','license','mulkiya','insurance','inspection','lease'];
+ const olds=!editing&&RENEW.includes(kind)?D.filter(x=>x.kind===kind&&x.owner===d.owner&&(kind==='passport'?natCode(x.title)===natCode(d.title):kind==='lease'?propCode(x)===propCode(d):true)):[];
+ if(olds.length&&confirm(`في ${olds.length>1?olds.length+' نسخ قديمة':'نسخة قديمة'} من «${dTitle(olds[0])}»${ownerName(d)?' لـ '+ownerName(d):''}. بدك تنقلها للأرشيف وتضل الجديدة بس؟`))
+  for(const o of olds){await markDead(o.id,docArc(o));await del('docs',o.id)}
  try{await put('docs',d)}catch(e){return alert('ما قدرت احفظ: '+e.message)}
  closeOv('docOv');await load();queueSync();toast('انحفظ ✔')}
 
@@ -605,7 +685,7 @@ async function viewDoc(id){const d=D.find(x=>x.id===id);if(!d)return;if((d.files
 function openFile(id,i){window.open(URL.createObjectURL(D.find(x=>x.id===id).files[i].blob))}
 async function shareFiles(files,title){if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files,title});return}catch(e){if(e.name==='AbortError')return}}files.forEach(f=>dl(f,f.name))}
 async function shareDoc(id){const d=D.find(x=>x.id===id);await ensureBlobs(d);shareFiles(d.files.filter(f=>f.blob).map(f=>new File([f.blob],f.name,{type:f.mime})),fullTitle(d))}
-async function delDoc(id){if(!confirm('أكيد بدك تحذف هالمستند؟ ما في رجعة.'))return;const d=D.find(x=>x.id===id);await markDead(id,(d?.files||[]).map(f=>f.driveId));await del('docs',id);closeOv('viewOv');await load();queueSync()}
+async function delDoc(id){if(!confirm(driveOn()?'بدك تشيل هالمستند من البرنامج؟ صوره ما بتنمسح، بتنتقل لمجلد _أرشيف بالدرايف.':'أكيد بدك تحذف هالمستند؟ ما في رجعة.'))return;const d=D.find(x=>x.id===id);await markDead(id,d?docArc(d):[]);await del('docs',id);closeOv('viewOv');await load();queueSync()}
 
 /* ---------- merge to one PDF ---------- */
 function openMerge(type,id){const o=type==='m'?mem(id):car(id);const ds=docsOf(id);mergeCtx={type,o,ds};
@@ -704,7 +784,7 @@ async function importBackup(file){if(!file)return;try{let o=JSON.parse(await fil
 homeView();
 openDB().then(async()=>{navigator.storage?.persist?.();[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);
  dead=await getMeta('dead')||{};trashQ=await getMeta('trash')||[];
- if(!M.length&&!C.length&&!D.length)await migrateV1();render();
+ if(!M.length&&!C.length&&!D.length)await migrateV1();render();janReview();
  if(driveOn()){setSync('login');sync()}else{setSync('off');if(CFG.clientId&&!mode)openStart()}})
  .catch(e=>$('#main').innerHTML='<div class="empty">المتصفح ما سمح بالتخزين: '+esc(e.message)+'</div>');
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
