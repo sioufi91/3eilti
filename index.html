@@ -516,7 +516,12 @@ const fullTitle=d=>{const o=ownerName(d);return dTitle(d)+(o?' — '+o:'')};
 const docsOf=(id,kinds)=>D.filter(d=>d.owner===id&&(!kinds||kinds.includes(d.kind))).sort(byExp);
 const byExp=(a,b)=>(daysLeft(a.expiry)??1e9)-(daysLeft(b.expiry)??1e9);
 function age(b){if(!b)return null;const t=new Date(),d=new Date(b+'T00:00:00');let a=t.getFullYear()-d.getFullYear();if(t<new Date(t.getFullYear(),d.getMonth(),d.getDate()))a--;return a}
-function ageTxt(b){const a=age(b);if(a===null)return'';if(a<1){const m=Math.max(0,Math.floor((new Date()-new Date(b+'T00:00:00'))/(864e5*30.4)));return m+' شهر'}return a+' سنة'}
+function ageYMD(b,now){if(!b)return null;const t=now||new Date(),[by,bm,bd]=b.split('-').map(Number);let y=t.getFullYear()-by,m=t.getMonth()+1-bm,d=t.getDate()-bd;
+ if(d<0){m--;d+=new Date(t.getFullYear(),t.getMonth(),0).getDate()}if(m<0){y--;m+=12}return y<0?null:{y,m,d}}
+const cnt=(n,one,two,few,many)=>n===1?one:n===2?two:n<=10?n+' '+few:n+' '+many;
+function ageTxt(b,now){const a=ageYMD(b,now);if(!a)return'';const p=[];
+ if(a.y)p.push(cnt(a.y,'سنة','سنتين','سنين','سنة'));if(a.m)p.push(cnt(a.m,'شهر','شهرين','شهور','شهر'));if(a.d)p.push(cnt(a.d,'يوم','يومين','أيام','يوم'));
+ return p.length?p.join(' و'):'مواليد اليوم'}
 const isChild=m=>m.birth?age(m.birth)<18:['ابن','بنت'].includes(m.rel);
 const objUrl=b=>{const u=URL.createObjectURL(b);urls.push(u);return u};
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
