@@ -146,8 +146,10 @@ body,button,input,select,textarea{font-family:"IBM Plex Sans Arabic","Segoe UI",
 h1,h2,h3,.mn,.ct,.stat b{font-weight:700}
 header{padding-top:max(20px,env(safe-area-inset-top))}
 .dmy{position:relative;display:flex;gap:8px;align-items:stretch}.dmy .dmyt{flex:1;width:100%;direction:ltr;text-align:start;letter-spacing:.5px}.dmy .dmyt:invalid{border-color:#c2410c}
-.dmyb{flex:0 0 auto;border:1px solid var(--line);background:var(--field,#fff);border-radius:10px;padding:0 12px;font-size:18px;cursor:pointer}
-.dmyn{position:absolute;inset-inline-end:0;bottom:0;width:46px;height:46px;opacity:0;pointer-events:none;border:0;padding:0}
+.dmyb{flex:0 0 46px;width:46px;border:1px solid var(--line);background:var(--field,#fff);border-radius:10px;padding:0;font-size:18px;cursor:pointer}
+/* the real date field lies, invisible, exactly over the calendar button: a tap on the button is a tap on the field, which is the only thing that opens the calendar on an iPhone */
+.dmy .dmyn{position:absolute;inset-inline-end:0;top:0;bottom:0;width:46px;height:100%;min-height:0;margin:0;opacity:0;z-index:2;border:0;padding:0;font-size:16px;cursor:pointer;-webkit-appearance:none;appearance:none}
+.dmyn::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;opacity:0;cursor:pointer}
 </style>
 </head>
 <body>
@@ -790,7 +792,8 @@ function dmyInputs(){const P=Object.getOwnPropertyDescriptor(HTMLInputElement.pr
     else{t.setCustomValidity(LANG==='en'?'Invalid date':'تاريخ غير صحيح');set('')}}
    else{t.setCustomValidity('');if(!s)set('')}});
   t.addEventListener('blur',()=>{if(t.value&&t.value.length<10){t.value='';set('')}else if(t.checkValidity())show(P.get.call(el))});
-  b.onclick=()=>{try{el.showPicker()}catch(e){el.focus();el.click()}};
+  b.tabIndex=-1;const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform||''));
+  el.addEventListener('click',()=>{if(!ios)try{el.showPicker()}catch(e){}});
   el.addEventListener('change',()=>show(P.get.call(el)));
   show(P.get.call(el))})}
 
