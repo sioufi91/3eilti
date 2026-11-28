@@ -55,6 +55,8 @@ h1{margin:0;font-size:26px;cursor:pointer}
 .cb{padding:11px 14px}
 .ct{font-weight:700;font-size:15px}
 .cp{color:var(--mute);font-size:13px;margin:4px 0 8px}
+.viewf{display:block;margin-top:8px;border:0;background:var(--line,#eee);color:inherit;font:inherit;font-size:13px;font-weight:600;padding:6px 10px;border-radius:9px;cursor:pointer}
+#fileOv .modal{max-width:900px}#fileOv img{width:100%;border-radius:10px;margin:6px 0;display:block}#fileOv iframe{width:100%;height:75vh;border:0;border-radius:10px;margin:6px 0;background:#fff}
 .badge{display:inline-block;font-size:12px;padding:4px 10px;border-radius:999px;background:#f3f4f6;color:var(--mute)}
 .badge.exp{background:#fee2e2;color:var(--red)}.badge.urgent{background:#ffedd5;color:var(--orange)}.badge.soon{background:#fef3c7;color:var(--amber)}.badge.ok{background:#dcfce7;color:var(--green)}
 .addc{border:2px dashed var(--line);border-radius:var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:120px;color:var(--mute);cursor:pointer;background:transparent;font:inherit;padding:10px;text-align:center}
@@ -148,6 +150,7 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
    <button class="btn ghost" id="sync" data-s="off" onclick="syncClick()">💻 على هالجهاز بس</button>
    <button class="btn ghost hide" id="shareBtn" onclick="shareVault()">👥 مشاركة</button>
    <button class="btn ghost" onclick="openTravel()">✈️ فحص السفر</button>
+   <button class="btn ghost" id="langBtn" onclick="setLang(LANG==='en'?'ar':'en')" title="Language / اللغة">🌐 <span class="lt"></span></button>
    <details class="toolmenu"><summary class="btn soft">المزيد ⋯</summary><div class="toolpanel"><button class="btn ghost" onclick="location.hash='';setTimeout(()=>jump('other'),50);this.closest('details').open=false">📁 أوراق تانية</button><button class="btn ghost" onclick="allIcs()">📅 التذكيرات للتقويم</button>
    <button class="btn ghost" onclick="exportBackup()">💾 نسخة احتياطية</button>
    <button class="btn ghost" onclick="$('#imp').click()">📥 استرجاع</button>
@@ -192,7 +195,7 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
 <div class="ov" id="memOv"><div class="modal">
  <h2 id="memT">فرد جديد</h2>
  <div style="text-align:center"><div class="av" id="memAv" style="cursor:pointer;width:100px;height:100px" onclick="$('#memPh').click()">📷</div><div class="note" style="margin:0">اضغط لتحط الصورة الشخصية</div></div>
- <input type="file" id="memPh" accept="image/*" hidden>
+ <input type="file" id="memPh" accept="image/*,application/pdf" hidden>
  <div class="row">
   <div><label>الاسم</label><input id="memName"></div>
   <div><label>الاسم الأول بالإنجليزي (متل الجواز)</label><input id="memEn" dir="ltr" placeholder="AHMAD"></div>
@@ -207,7 +210,7 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
 <div class="ov" id="carOv"><div class="modal">
  <h2 id="carT">سيارة جديدة</h2>
  <div style="text-align:center"><div class="av" id="carAv" style="cursor:pointer;width:100px;height:100px;border-radius:20px" onclick="$('#carPh').click()">🚗</div><div class="note" style="margin:0">اضغط لتحط صورة السيارة</div></div>
- <input type="file" id="carPh" accept="image/*" hidden>
+ <input type="file" id="carPh" accept="image/*,application/pdf" hidden>
  <div class="row">
   <div><label>اسم السيارة</label><input id="carName" placeholder="مثلاً: باترول أبيض"></div>
   <div><label>رقم اللوحة</label><input id="carPlate"></div>
@@ -226,6 +229,7 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
   <div id="wOwner"><label id="lOwner">لمين؟</label><select id="dOwner"></select></div>
  </div>
  <div id="wTitle"><label id="lTitle">الاسم</label><input id="dTitle"></div>
+ <div id="wCountry" class="hide"><label id="lCountry">البلد</label><select id="dCountry"></select></div>
  <div id="wCode" class="hide"><label id="lCode">رمز العقار بالإنجليزي</label><input id="dCode" dir="ltr" placeholder="SAMA-1204"></div>
  <div id="wNum"><label id="lNum">الرقم</label><input id="dNum"></div>
  <div class="row">
@@ -243,6 +247,9 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
  <div class="files" id="fList"></div>
  <div class="acts"><button class="btn pri" onclick="saveDoc()">💾 حفظ</button><button class="btn soft" onclick="closeOv('docOv')">إلغاء</button></div>
 </div></div>
+
+<!-- file viewer -->
+<div class="ov" id="fileOv"><div class="modal"><h2 id="fileT"></h2><div id="fileBody"></div><div class="acts"><button class="btn pri" id="fileShare">📤 مشاركة / تنزيل</button><button class="btn soft" onclick="closeOv('fileOv')">سكّر</button></div></div></div>
 
 <!-- doc view -->
 <div class="ov" id="viewOv"><div class="modal" id="viewBody"></div></div>
@@ -275,11 +282,42 @@ header{padding-top:max(20px,env(safe-area-inset-top))}
 </div></div>
 
 <script>
+/* ---------- language: Arabic (default) / English ---------- */
+const LANG=localStorage.getItem('kh_lang')==='en'?'en':'ar';
+if(LANG==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr'}
+const EN={"عيلتي": "3elti", "عم يحوّل الـ PDF لصورة…": "Converting the PDF to a photo…", "ما قدرت افتح ملف الـ PDF": "Couldn't open the PDF", "عرض الملف": "View file", "أضف هوية بلدك (مثلاً السورية)": "Add your home country ID", "اختار الجنسية": "Choose the nationality", "اختار البلد": "Choose the country", "البلد": "Country", "الجنسية": "Nationality", "جواز": "Passport", "هوية بلد تاني": "National ID (other country)", "البلد (مثلاً: سورية)": "Country (e.g. Syria)", "الرقم الوطني": "National number", "أضف هوية بلد تاني (مثلاً سورية)": "Add another country's ID (e.g. Syrian)", "هوية": "Emirates ID", "كل أوراق العيلة بمكان واحد": "All the family's papers in one place", "على هالجهاز بس": "This device only", "مشاركة": "Share", "فحص السفر": "Travel check", "المزيد": "More", "أوراق تانية": "Other papers", "التذكيرات للتقويم": "Calendar reminders", "نسخة احتياطية": "Backup", "استرجاع": "Restore", "الكل": "All", "منتهية": "Expired", "متأخرة": "Overdue", "خلال ٣ شهور": "Within 3 months", "سليمة": "Valid", "إضافة": "Add", "التنقل الرئيسي": "Main navigation", "الرئيسية": "Home", "العيلة": "Family", "البيت": "Home & property", "اللقاحات": "Vaccines", "السيارات": "Cars", "شو بدك تضيف؟": "What do you want to add?", "فرد من العيلة": "Family member", "جواز": "Passport", "فيزا": "Visa", "رخصة": "Licence", "لقاح": "Vaccine", "ملكية": "Title deed", "عقد إيجار": "Lease", "سيارة": "Car", "تأمين": "Insurance", "مرفق سيارة": "Car attachment", "مستند تاني": "Other document", "شهادة دراسية": "Certificate", "إلغاء": "Cancel", "فرد جديد": "New member", "اضغط لتحط الصورة الشخصية": "Tap to add a personal photo", "الاسم": "Name", "الاسم الأول بالإنجليزي": "First name in English", "متل الجواز": "as in passport", "العلاقة": "Relation", "أنا": "Me", "الزوجة": "Wife", "الزوج": "Husband", "ابن": "Son", "بنت": "Daughter", "الأب": "Father", "الأم": "Mother", "أخرى": "Other", "تاريخ الميلاد": "Date of birth", "متل ما مكتوب بالجواز": "as written in the passport", "من تاريخ الميلاد البرنامج بيعرف إذا الشخص تحت ١٨ سنة، وبيفتحله قسم اللقاحات لحاله.": "From the date of birth the app knows if the person is under 18 and opens the vaccines section automatically.", "حفظ": "Save", "سيارة جديدة": "New car", "اضغط لتحط صورة السيارة": "Tap to add a photo of the car", "اسم السيارة": "Car name", "مثلاً: باترول أبيض": "e.g. white Patrol", "رقم اللوحة": "Plate number", "اسم السيارة بالإنجليزي": "Car name in English", "لأسماء الملفات": "for file names", "باسم مين؟": "Registered to", "ملاحظات": "Notes", "مستند جديد": "New document", "النوع": "Type", "لمين؟": "For whom?", "رمز العقار بالإنجليزي": "Property code in English", "الرقم": "Number", "التاريخ": "Date", "تاريخ الانتهاء": "Expiry date", "المبلغ": "Amount", "درهم": "AED", "عدد الشيكات": "Number of cheques", "الصور والملفات": "Photos and files", "اسحب الصور أو ملفات": "Drag photos or", "لهون، أو اضغط لتختار": "files here, or tap to choose", "دمج الملفات": "Merge files", "اختار شو بدك يدخل بالملف، وبيطلعلك ملف": "Choose what goes in, and you get one tidy", "واحد مرتّب، كل مستند بصفحة وعليه اسمه. بينفع للمعاملات والسفارات.": "file, each document on its own labelled page. Handy for government offices and embassies.", "صفحة غلاف فيها ملخص الأوراق": "Cover page with a summary", "إنشاء ملف": "Create file", "وين بدك تنحفظ أوراق العيلة؟": "Where should the family papers be saved?", "خليها على هالجهاز بس": "Keep them on this device only", "بدون إنترنت": "offline", "اختار تاريخ السفر، وبقلك مين جوازه صالح ٦ شهور بعد السفر": "Pick the travel date and I'll tell you whose passport is valid 6 months after travel", "هيك بتطلب أغلب الدول": "most countries require this", "، ومين فيزته أو هويته بتكون منتهية.": ", and whose visa or ID will have expired.", "تاريخ السفر": "Travel date", "سكّر": "Close", "الهوية الإماراتية": "Emirates ID", "رقم الهوية": "ID number", "جواز السفر": "Passport", "الجنسية": "Nationality", "مثلاً: سوري، كندي": "e.g. Syrian, Canadian", "رقم الجواز": "Passport number", "تاريخ الإصدار": "Issue date", "الفيزا": "Visa", "الإقامة": "Residency", "رقم الملف": "File number", "التأشيرة": "visa", "شهادة ميلاد": "Birth certificate", "رقم الشهادة": "Certificate number", "رخصة قيادة": "Driving licence", "رقم الرخصة": "Licence number", "مستند شخصي": "Personal document", "اسم المستند": "Document name", "شهادة، تأمين صحي…": "certificate, health insurance…", "إذا في": "if any", "اسم اللقاح": "Vaccine name", "الجرعة": "dose", "تاريخ أخذه": "Date given", "موعد الجرعة الجاية": "Next dose due", "شهادة مدرسية": "School certificate", "الصف واسم المدرسة": "Grade and school name", "مثلاً": "e.g.", "مدرسة الخان": "Al Khan School", "شهادة جامعية": "University degree", "الدرجة والتخصص": "Degree and major", "هندسة مدنية": "Civil Engineering", "تاريخ التخرج": "Graduation date", "كشف علامات": "Transcript", "لأي شهادة؟": "For which certificate?", "معادلة شهادة": "Certificate equivalency", "رقم المعادلة": "Equivalency number", "اسم العقار": "Property name", "مثلاً: شقة الخان": "e.g. Al Khan apartment", "رقم الأرض": "Plot number", "الوحدة": "unit", "تاريخ التملّك": "Ownership date", "القيمة": "Value", "رمز البيت بالإنجليزي": "Home code in English", "رقم إيجاري": "Ejari number", "بداية العقد": "Contract start", "نهاية العقد": "Contract end", "الإيجار السنوي": "Annual rent", "ملكية السيارة": "Car registration (Mulkiya)", "رقم الملكية": "Mulkiya number", "انتهاء التسجيل": "Registration expiry", "تأمين السيارة": "Car insurance", "شركة التأمين": "Insurance company", "رقم البوليصة": "Policy number", "قيمة التأمين": "Insurance amount", "الفحص": "Inspection", "تاريخ الفحص": "Inspection date", "الفحص الجاي": "Next inspection", "شو هو؟": "What is it?", "صيانة، مخالفة، فاتورة…": "service, fine, invoice…", "تاريخ انتهاء": "Expiry date", "مستند": "Document", "متزامن مع": "Synced with", "عم يحفظ…": "Saving…", "اضغط لتتصل بـ": "Tap to connect to", "ما تزامن، اضغط لتعيد": "Not synced, tap to retry", "ملف «عيلتي» مش موجود بالدرايف": "The 3elti file is not on Drive", "دخلت بـ": "Signed in as", "لقيت ملف «عيلتي» بالدرايف": "Found a 3elti file on Drive", "إلك": "yours", "مشاركة معك": "shared with you", "ما في ملف «عيلتي» لسا بهالحساب. إذا زوجك": "There's no 3elti file on this account yet. If your husband", "زوجتك عامله، خليه يشاركه معك أول.": "wife created one, ask them to share it with you first.", "ابدأ ملف جديد": "Start a new file", "وانقل الأوراق اللي على هالجهاز": "and move the papers on this device", "ما قدرت اتصل بـ": "Couldn't connect to", "ما قدرت أنشئ ملف «عيلتي»": "Couldn't create the 3elti file", "تمام": "Done", "أوراق العيلة صارت على": "The family papers are now on", "«عيلتي» متصل بـ": "3elti is connected to", "بحساب": "with account", "آخر مزامنة": "Last sync", "زامن هلق": "Sync now", "تسجيل الدخول بحساب": "Sign in with", "الأوراق بتنحفظ بمجلد": "Papers are saved in the folder", "بالدرايف تبعك، وبتقدر تشاركه مع زوجتك.": "on your Drive, and you can share it with your wife.", "الربط مع": "The connection to", "لسا ما انعدّ": "isn't set up yet", "بدو": "needs", "افصل هالجهاز عن الدرايف": "Disconnect this device from Drive", "إيميل": "email", "تبع زوجتك": "of your wife", "زوجك": "husband", "أو أي حدا بدك يشوف أوراق العيلة": "or anyone you want to see the family papers", "وصلها إيميل، وبس تفتح البرنامج وتسجّل دخول بتلاقي أوراق العيلة": "an email was sent; once they open the app and sign in they'll find the family papers", "ما زبطت المشاركة": "Sharing failed", "بدك تفصل هالجهاز عن الدرايف؟ الأوراق بتضل على الدرايف وعلى هالجهاز.": "Disconnect this device from Drive? The papers stay on Drive and on this device.", "صاحبه": "Owner", "ما في جرعة جاية": "no next dose", "ما في تاريخ انتهاء": "no expiry date", "محفوظ": "saved", "الجرعة اليوم": "dose due today", "بينتهي اليوم": "expires today", "مواليد اليوم": "born today", "ناقص": "missing", "منتهي": "expired", "قريب": "soon", "المراجعة السنوية": "Yearly review", "ورقة منتهية، جدّدها أو انقلها للأرشيف": "expired papers, renew them or move them to the archive", "كل الأوراق ماشية تمام": "all papers are fine", "انتبه": "Heads up", "ملف بالدرايف ما قدرت افتحهم. تأكد إن مجلد": "files on Drive couldn't be opened. Make sure the folder", "مشارك معك.": "is shared with you.", "أضف لقاح لـ": "Add a vaccine for", "أي فرد عمره أقل من ١٨ سنة حسب تاريخ ميلاده بيطلع هون مع لقاحاته. حط تاريخ الميلاد متل ما بالجواز.": "Anyone under 18 by date of birth shows up here with their vaccines. Enter the date of birth as in the passport.", "أفراد العيلة": "Family members", "الملكيات": "Title deeds", "عقود الإيجار": "Leases", "لقاحات الأطفال": "Children's vaccines", "كل فرد إله ملف فيه الهوية والجواز والفيزا وصورته الشخصية": "Each member has a profile with ID, passport, visa and photo", "أضف فرد": "Add member", "ابدأ من هون: أضف نفسك": "Start here: add yourself", "أضف ملكية": "Add Title deed", "أضف عقد إيجار": "Add Lease", "كل سيارة مع ملكيتها وتأمينها ومرفقاتها": "Each car with its registration, insurance and attachments", "أضف سيارة": "Add car", "أضف مستند": "Add Document", "أضف": "Add", "الصورة الشخصية": "Personal photo", "اضغط لتغيّرها": "tap to change", "اضغط لتضيفها": "tap to add", "رجوع للعيلة": "Back to family", "مواليد": "born", "دمج ملفاته بـ": "Merge files into", "تعديل": "Edit", "الأوراق الأساسية": "Main papers", "أضف جواز تاني": "Add another passport", "جنسية تانية": "second nationality", "مستندات تانية": "Other documents", "شهادة ميلاد، شهادات، تأمين صحي…": "birth certificate, certificates, health insurance…", "أضف شهادة ميلاد": "Add Birth certificate", "أضف مستند تاني": "Add other document", "التعليم": "Education", "شهادات مدرسية وجامعية": "School and university certificates", "أضف شهادة مدرسية": "Add School certificate", "أضف شهادة جامعية": "Add University degree", "أضف كشف علامات": "Add Transcript", "أضف معادلة": "Add equivalency", "أضف لقاح": "Add Vaccine", "رجوع": "Back", "باسم": "Registered to", "دمج أوراقها بـ": "Merge its papers into", "المرفقات": "Attachments", "صيانة، مخالفات، فواتير…": "service, fines, invoices…", "أضف مرفق": "Add attachment", "المنتهية والمتأخرة": "Expired and overdue", "اللي بتخلص خلال ٣ شهور": "Expiring within 3 months", "السليمة": "Valid", "ما في شي هون": "Nothing here", "اكتب الاسم": "Enter the name", "انحفظ": "Saved", "أكيد بدك تحذف": "Are you sure you want to delete", "مستند إله": "documents", "أوراقه ما بتنمسح من الدرايف، بتنتقل لمجلد": "Their papers aren't erased from Drive; they move to the", "أرشيف تبعه.": "archive folder.", "ما في رجعة.": "This can't be undone.", "تعديل السيارة": "Edit car", "اكتب اسم السيارة": "Enter the car name", "أكيد بدك تحذف السيارة": "Are you sure you want to delete the car", "مرفق": "attachments", "أضف فرد من العيلة أول، بعدين ضيفله أوراقه.": "Add a family member first, then add their papers.", "أضف السيارة أول، بعدين ضيفلها أوراقها.": "Add the car first, then add its papers.", "أي سيارة؟": "Which car?", "اسم مختصر": "Short name", "اختياري": "optional", "اكتب": "Enter", "نسخ قديمة": "older copies", "نسخة قديمة": "an older copy", "بدك تنقلها للأرشيف وتضل الجديدة بس؟": "Move it to the archive and keep only the new one?", "ما قدرت احفظ": "Couldn't save", "عم يحمّل الصور…": "Loading photos…", "ما انفتح الوصول لهالملف": "no access to this file", "فتح": "Open", "السيارة": "Car", "الانتهاء": "Expiry", "ما في صور لهالمستند لسا. اضغط تعديل وضيفها.": "No photos for this document yet. Tap Edit to add them.", "تنزيل": "Download", "ذكّرني بالتقويم": "Remind me in calendar", "حذف": "Delete", "بدك تشيل هالمستند من البرنامج؟ صوره ما بتنمسح، بتنتقل لمجلد": "Remove this document from the app? Its photos aren't erased; they move to the", "أرشيف بالدرايف.": "archive folder on Drive.", "أكيد بدك تحذف هالمستند؟ ما في رجعة.": "Delete this document? This can't be undone.", "دمج ملفات": "Merge files of", "صورة السيارة": "Car photo", "صورة": "Photo", "ما في صور": "No photos", "ما في أوراق لسا.": "No papers yet.", "ملفات الـ": "Original", "الأصلية ما بتنضم، بس بينذكر اسمها بالغلاف. الصور كلها بتنضم.": "files aren't included, only listed on the cover. All photos are included.", "عم يتجهّز…": "Preparing…", "المحتويات": "Contents", "رقم": "No.", "ينتهي": "expires", "منفصل": "separate", "ملف شخصي": "Personal file", "ملف السيارة": "Car file", "اختار شي واحد على الأقل.": "Choose at least one item.", "ملف": "file", "جاهز": "ready", "صفحة": "pages", "صار خطأ": "Something went wrong", "موعد لقاح": "Vaccine due", "انتهاء": "Expiry", "من برنامج عيلتي": "from the 3elti app", "تذكير.": "reminder.", "ما في مستندات إلها تاريخ قادم.": "No documents with an upcoming date.", "افتح الملف وبينضافوا كل التذكيرات لتقويمك": "Open the file and all reminders are added to your calendar", "ما في جواز مسجّل": "no passport saved", "ما إله تاريخ انتهاء مسجّل": "has no expiry date saved", "صالح لـ": "valid until", "بينتهي": "expires", "، يعني أقل من ٦ شهور بعد السفر.": ", less than 6 months after travel.", "إذا مسافر بجواز تاني فيك تتجاهل هالسطر.": "If travelling on another passport you can ignore this line.", "لازم يتجدد!": "needs renewing!", "بتكون منتهية وقت السفر": "will be expired at travel time", "ضيف أفراد العيلة وجوازاتهم أول.": "Add family members and their passports first.", "حط كلمة سر للنسخة الاحتياطية": "Set a password for the backup", "بتحميلك الجوازات والهويات إذا ضاع الملف": "it protects passports and IDs if the file gets lost", "اتركها فاضية إذا ما بدك تشفير": "leave empty for no encryption", "عم يحمّل كل الصور من الدرايف…": "Downloading all photos from Drive…", "انتبه: في": "Heads up:", "ملف ما قدرت حمّله، فما رح يكونوا بالنسخة الاحتياطية. بدك تكمل؟": "files couldn't be downloaded and won't be in the backup. Continue?", "المتصفح ما بيدعم التشفير هون.": "This browser doesn't support encryption here.", "احفظ الملف بمكان أمين": "Keep the file somewhere safe", "كلمة سر النسخة": "Backup password", "كلمة السر غلط.": "Wrong password.", "رجعوا الأوراق": "Papers restored", "رجعوا": "Restored", "أفراد و": "members and", "الملف مش نسخة صالحة": "Not a valid backup file", "المتصفح ما سمح بالتخزين": "The browser didn't allow storage", "ما قدرت حمّل": "Couldn't load", "عبّي القيم التلاتة بعد إعداد": "Fill in the three values after setting up", "إذا تركتهم فاضيين، البرنامج بيشتغل على الجهاز بس.": "If left empty, the app works on this device only.", "الجرعة الجاية بعد": "next dose in", "الجرعة متأخرة": "dose overdue", "منتهي من": "expired", "باقي": "left", "أضف الهوية الإماراتية": "Add Emirates ID", "أضف هوية بلد تاني": "Add National ID (other country)", "أضف جواز السفر": "Add Passport", "أضف الفيزا / الإقامة": "Add Visa / Residency", "الفيزا / الإقامة": "Visa / Residency", "أضف رخصة قيادة": "Add Driving licence", "أضف مستند شخصي": "Add Personal document", "أضف معادلة شهادة": "Add Certificate equivalency", "أضف ملكية السيارة": "Add Car registration (Mulkiya)", "أضف تأمين السيارة": "Add Car insurance", "أضف الفحص": "Add Inspection", "أضف مرفق سيارة": "Add Car attachment"},EN_STOP=new Set(["من", "مع", "في", "لـ", "بعد", "؟", "إلك", "مثلاً", "بدو", "اكتب", "رقم", "ملف", "مرفق", "صفحة", "جاهز"]);
+const EN_PAT=[[/منتهي من (.+)$/,'expired $1 ago'],[/الجرعة متأخرة (.+)$/,'dose overdue by $1'],[/الجرعة الجاية بعد (.+)$/,'next dose in $1'],[/باقي (.+)$/,'$1 left'],
+ [/(\d+) (سنين|سنة)/g,'$1 years'],[/(\d+) (شهور|شهر)/g,'$1 months'],[/(\d+) (أيام|يوم)/g,'$1 days'],
+ [/(?<![\u0600-\u06FF])سنتين(?![\u0600-\u06FF])/g,'2 years'],[/(?<![\u0600-\u06FF])شهرين(?![\u0600-\u06FF])/g,'2 months'],[/(?<![\u0600-\u06FF])يومين(?![\u0600-\u06FF])/g,'2 days'],
+ [/(?<![\u0600-\u06FF])سنة(?![\u0600-\u06FF])/g,'1 year'],[/(?<![\u0600-\u06FF])شهر(?![\u0600-\u06FF])/g,'1 month'],[/(?<![\u0600-\u06FF])يوم(?![\u0600-\u06FF])/g,'1 day'],
+ [/ و(?=\d)/g,', '],[/ و(?=[12] )/g,', '],[/^(\s*)→/,'$1←'],[/(?<![\u0600-\u06FF])لـ(?=[\u0600-\u06FF])/g,'for ']];
+let EN_RX=null;
+function tr(s){if(LANG!=='en'||s==null)return s;s=String(s);if(!/[\u0600-\u06FF]/.test(s))return s;const k=s.trim();if(EN[k]!=null)return s.replace(k,EN[k]);
+ if(!EN_RX){const keys=Object.keys(EN).filter(k=>!EN_STOP.has(k)).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));EN_RX=new RegExp('(?<![\\u0600-\\u06FF])('+keys.join('|')+')(?![\\u0600-\\u06FF])','g')}
+ for(const[r,v]of EN_PAT)s=s.replace(r,v);
+ return s.replace(EN_RX,m=>EN[m]).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/،/g,',').replace(/؟/g,'?').replace(/«|»/g,'"')}
+if(LANG==='en'){
+ const fix=n=>{if(n.nodeType===3){const v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;return}
+  if(n.nodeType!==1||n.tagName==='SCRIPT'||n.tagName==='STYLE')return;
+  for(const a of['placeholder','title','aria-label','alt'])if(n.hasAttribute&&n.hasAttribute(a)){const v=tr(n.getAttribute(a));if(v!==n.getAttribute(a))n.setAttribute(a,v)}
+  if(n.tagName==='OPTION'){const v=tr(n.textContent);if(v!==n.textContent)n.textContent=v;return}
+  if(n.tagName==='INPUT'||n.tagName==='TEXTAREA')return;
+  for(const c of n.childNodes)fix(c)};
+ const go=()=>{fix(document.body);document.title=tr(document.title);
+  new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')fix(m.target);else{for(const n of m.addedNodes)fix(n);if(m.type==='attributes')fix(m.target)}}})
+   .observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['placeholder','title']})};
+ document.readyState==='loading'?document.addEventListener('DOMContentLoaded',go):go();
+ const A=window.alert.bind(window),Cf=window.confirm.bind(window),P=window.prompt.bind(window);
+ window.alert=m=>A(tr(m));window.confirm=m=>Cf(tr(m));window.prompt=(m,d)=>P(tr(m),d)}
+function setLang(l){localStorage.setItem('kh_lang',l);location.reload()}
+</script>
+<script>
 const $=s=>document.querySelector(s);
 /* g: m=member, c=car, property, lease, other */
 const K={
  eid:{n:'الهوية الإماراتية',i:'🪪',g:'m',num:'رقم الهوية',exp:'تاريخ الانتهاء'},
- passport:{n:'جواز السفر',i:'🛂',g:'m',title:'الجنسية (مثلاً: سوري، كندي)',num:'رقم الجواز',date:'تاريخ الإصدار',exp:'تاريخ الانتهاء'},
+ nid:{n:'هوية بلد تاني',i:'🆔',g:'m',num:'الرقم الوطني',date:'تاريخ الإصدار',exp:'تاريخ الانتهاء (إذا في)'},
+ passport:{n:'جواز السفر',i:'🛂',g:'m',num:'رقم الجواز',date:'تاريخ الإصدار',exp:'تاريخ الانتهاء'},
  visa:{n:'الفيزا / الإقامة',i:'📄',g:'m',num:'رقم الملف / التأشيرة',exp:'تاريخ الانتهاء'},
  birth:{n:'شهادة ميلاد',i:'👶',g:'m',num:'رقم الشهادة',date:'تاريخ الإصدار'},
  license:{n:'رخصة قيادة',i:'🚘',g:'m',num:'رقم الرخصة',exp:'تاريخ الانتهاء'},
@@ -352,11 +390,20 @@ const AR={'ا':'A','أ':'A','إ':'E','آ':'A','ب':'B','ت':'T','ث':'TH','ج':'
 const slug=(s,max=30)=>[...String(s||'').trim()].map(c=>{const n='٠١٢٣٤٥٦٧٨٩'.indexOf(c);return n>=0?n:(AR[c]??c)}).join('').toUpperCase().normalize('NFKD').replace(/[^A-Z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,max).replace(/-+$/,'');
 const NAT=[['سوري','SYR'],['كندي','CAN'],['إمارات','ARE'],['امارات','ARE'],['أردن','JOR'],['اردن','JOR'],['لبنان','LBN'],['لبناني','LBN'],['فلسطين','PSE'],['مصر','EGY'],['سعود','SAU'],['عراق','IRQ'],['ترك','TUR'],['أمريك','USA'],['امريك','USA'],['بريطان','GBR'],['ألمان','DEU'],['المان','DEU'],['فرنس','FRA'],['سويد','SWE'],['هولند','NLD'],['أسترال','AUS'],['استرال','AUS'],['قطر','QAT'],['كويت','KWT'],['عمان','OMN'],['بحرين','BHR'],['يمن','YEM'],['سودان','SDN'],['مغرب','MAR'],['تونس','TUN'],['جزائر','DZA'],['ليبي','LBY']];
 const natCode=t=>{t=String(t||'');for(const[a,c]of NAT)if(t.includes(a))return c;const l=slug(t,12);return/^[A-Z]{3}$/.test(l)?l:l};
+
+/* countries: every nationality, names in the app's language, ISO-3 code for file names */
+const CC=Object.fromEntries('AWABW,AFAFG,AOAGO,AIAIA,AXALA,ALALB,ADAND,AEARE,ARARG,AMARM,ASASM,AQATA,TFATF,AGATG,AUAUS,ATAUT,AZAZE,BIBDI,BEBEL,BJBEN,BQBES,BFBFA,BDBGD,BGBGR,BHBHR,BSBHS,BABIH,BLBLM,BYBLR,BZBLZ,BMBMU,BOBOL,BRBRA,BBBRB,BNBRN,BTBTN,BVBVT,BWBWA,CFCAF,CACAN,CCCCK,CHCHE,CLCHL,CNCHN,CICIV,CMCMR,CDCOD,CGCOG,CKCOK,COCOL,KMCOM,CVCPV,CRCRI,CUCUB,CWCUW,CXCXR,KYCYM,CYCYP,CZCZE,DEDEU,DJDJI,DMDMA,DKDNK,DODOM,DZDZA,ECECU,EGEGY,ERERI,EHESH,ESESP,EEEST,ETETH,FIFIN,FJFJI,FKFLK,FRFRA,FOFRO,FMFSM,GAGAB,GBGBR,GEGEO,GGGGY,GHGHA,GIGIB,GNGIN,GPGLP,GMGMB,GWGNB,GQGNQ,GRGRC,GDGRD,GLGRL,GTGTM,GFGUF,GUGUM,GYGUY,HKHKG,HMHMD,HNHND,HRHRV,HTHTI,HUHUN,IDIDN,IMIMN,ININD,IOIOT,IEIRL,IRIRN,IQIRQ,ISISL,ILISR,ITITA,JMJAM,JEJEY,JOJOR,JPJPN,KZKAZ,KEKEN,KGKGZ,KHKHM,KIKIR,KNKNA,KRKOR,KWKWT,LALAO,LBLBN,LRLBR,LYLBY,LCLCA,LILIE,LKLKA,LSLSO,LTLTU,LULUX,LVLVA,MOMAC,MFMAF,MAMAR,MCMCO,MDMDA,MGMDG,MVMDV,MXMEX,MHMHL,MKMKD,MLMLI,MTMLT,MMMMR,MEMNE,MNMNG,MPMNP,MZMOZ,MRMRT,MSMSR,MQMTQ,MUMUS,MWMWI,MYMYS,YTMYT,NANAM,NCNCL,NENER,NFNFK,NGNGA,NINIC,NUNIU,NLNLD,NONOR,NPNPL,NRNRU,NZNZL,OMOMN,PKPAK,PAPAN,PNPCN,PEPER,PHPHL,PWPLW,PGPNG,PLPOL,PRPRI,KPPRK,PTPRT,PYPRY,PSPSE,PFPYF,QAQAT,REREU,ROROU,RURUS,RWRWA,SASAU,SDSDN,SNSEN,SGSGP,GSSGS,SHSHN,SJSJM,SBSLB,SLSLE,SVSLV,SMSMR,SOSOM,PMSPM,RSSRB,SSSSD,STSTP,SRSUR,SKSVK,SISVN,SESWE,SZSWZ,SXSXM,SCSYC,SYSYR,TCTCA,TDTCD,TGTGO,THTHA,TJTJK,TKTKL,TMTKM,TLTLS,TOTON,TTTTO,TNTUN,TRTUR,TVTUV,TWTWN,TZTZA,UGUGA,UAUKR,UMUMI,UYURY,USUSA,UZUZB,VAVAT,VCVCT,VEVEN,VGVGB,VIVIR,VNVNM,VUVUT,WFWLF,WSWSM,YEYEM,ZAZAF,ZMZMB,ZWZWE'.split(',').map(x=>[x.slice(2),x.slice(0,2)]));
+const _dn={};const ccName=(a3,l=LANG)=>{if(!a3||!CC[a3])return a3||'';try{_dn[l]=_dn[l]||new Intl.DisplayNames([l==='en'?'en':'ar'],{type:'region'});return _dn[l].of(CC[a3])}catch(e){return a3}};
+const TOPCC=['ARE','SYR','JOR','LBN','PSE','EGY','IRQ','SAU','IND','PAK','PHL','GBR','USA','CAN'];
+function ccOptions(sel){const o=c=>`<option value="${c}"${c===sel?' selected':''}>${esc(ccName(c))}</option>`;
+ const rest=Object.keys(CC).filter(c=>!TOPCC.includes(c)).sort((a,b)=>ccName(a).localeCompare(ccName(b),LANG));
+ return`<option value="">${LANG==='en'?'— choose —':'— اختار —'}</option>${TOPCC.map(o).join('')}<option disabled>──────────</option>${rest.map(o).join('')}`}
+const docNat=d=>d.cc||natCode(d.title);
 const memCode=m=>m?(slug(m.en,24)||slug(String(m.name||'').split(/\s+/)[0],24)||'MEMBER'):'UNKNOWN';
 const carCode=c=>c?([slug(c.en||c.name,16),slug(c.plate,14).replace(/-/g,'')].filter(Boolean).join('-')||'CAR'):'UNKNOWN-CAR';
 const propCode=d=>slug(d.code,24)||slug(d.title,24)||'PROPERTY';
 const EDU=['school','degree','transcript','equiv'];
-const TC={eid:'EID',passport:'PASS',visa:'VISA',birth:'BIRTH',license:'DL',pdoc:'DOC',vaccine:'VAX',school:'SCHOOL',degree:'DEGREE',transcript:'TRANSCRIPT',equiv:'EQUIV',property:'DEED',lease:'LEASE',mulkiya:'MULKIYA',insurance:'CAR-INS',inspection:'TEST',cardoc:'DOC',other:'DOC'};
+const TC={eid:'EID',nid:'NID',passport:'PASS',visa:'VISA',birth:'BIRTH',license:'DL',pdoc:'DOC',vaccine:'VAX',school:'SCHOOL',degree:'DEGREE',transcript:'TRANSCRIPT',equiv:'EQUIV',property:'DEED',lease:'LEASE',mulkiya:'MULKIYA',insurance:'CAR-INS',inspection:'TEST',cardoc:'DOC',other:'DOC'};
 const memPath=(m,sub='مستندات_رسمية')=>['01_الأفراد',memCode(m),sub];
 function docPath(d){const g=K[d.kind].g;
  if(g==='m')return memPath(mem(d.owner),d.kind==='vaccine'?'لقاحات':EDU.includes(d.kind)?'تعليم':'مستندات_رسمية');
@@ -367,7 +414,7 @@ function docPath(d){const g=K[d.kind].g;
 const arcOf=p=>p[0]==='01_الأفراد'?[p[0],p[1],'_أرشيف']:[...p,'_أرشيف'];
 const extOf=f=>/pdf/.test(f.mime||f.type||'')?'pdf':/png/.test(f.mime||f.type||'')?'png':'jpg';
 function docBase(d){const k=d.kind,g=K[k].g,t=d.title||'';let type=TC[k]||'DOC',det='';
- if(k==='passport')det=natCode(t);
+ if(k==='passport'||k==='nid')det=docNat(d);
  else if(k==='pdoc'&&/تأمين|insurance/i.test(t))type='HEALTH-INS';
  else if(k==='cardoc'&&/صيان|service/i.test(t))type='SERVICE';
  else if(k==='cardoc'&&/مخالف|fine/i.test(t))type='FINE';
@@ -376,7 +423,7 @@ function docBase(d){const k=d.kind,g=K[k].g,t=d.title||'';let type=TC[k]||'DOC',
  const dt=k==='lease'?[d.date,d.expiry&&'exp-'+d.expiry]:k==='vaccine'?[d.date]:[d.expiry?'exp-'+d.expiry:d.date];
  return[type,owner,det,...dt].filter(Boolean).join('_')}
 function lawNames(d){const fs=d.files||[],b=docBase(d),n=fs.length;
- return fs.map((f,i)=>b+(n<2?'':d.kind==='eid'&&n===2?(i?'_B':'_F'):'_p'+(i+1))+'.'+extOf(f))}
+ return fs.map((f,i)=>b+(n<2?'':['eid','nid'].includes(d.kind)&&n===2?(i?'_B':'_F'):'_p'+(i+1))+'.'+extOf(f))}
 const SKEL=[['00_البيانات'],['01_الأفراد'],['02_البيت_والعقارات','عقود_إيجار'],['02_البيت_والعقارات','سندات_تمليك'],['03_السيارات'],['04_العيلة']];
 let FC={};try{FC=JSON.parse(localStorage.getItem('kh_fc')||'{}')}catch(e){}
 async function folderAt(path){let parent=folderId,key=folderId;
@@ -503,15 +550,18 @@ async function importV1(list){if(!list||!list.length)return;const map={passport:
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function daysLeft(d){if(!d)return null;const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(d+'T00:00:00')-t)/864e5)}
 function status(d){const n=daysLeft(d);if(n===null)return'none';if(n<0)return'exp';if(n<=30)return'urgent';if(n<=90)return'soon';return'ok'}
+const todayStr=()=>{const t=new Date();return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
+const span=(a,b)=>ageTxt(a,new Date(b+'T00:00:00'));
 function leftTxt(doc){const n=daysLeft(doc.expiry),v=K[doc.kind]?.due;
  if(n===null)return v?'✔️ ما في جرعة جاية':(K[doc.kind]?.exp?'ما في تاريخ انتهاء':'محفوظ');
- if(v){if(n<0)return`⛔ الجرعة متأخرة ${-n} يوم`;if(n===0)return'💉 الجرعة اليوم';return`💉 الجرعة الجاية بعد ${n} يوم`}
- if(n<0)return`⛔ منتهي من ${-n} يوم`;if(n===0)return'⚠️ بينتهي اليوم';if(n<=60)return`⏳ باقي ${n} يوم`;
- const m=Math.round(n/30.4);if(n<=90)return`⏳ باقي ${m} شهر`;return m>=24?`✅ باقي ${(n/365).toFixed(1)} سنة`:`✅ باقي ${m} شهر`}
-const fmtDate=d=>d?new Date(d+'T00:00:00').toLocaleDateString('ar-AE',{year:'numeric',month:'long',day:'numeric'}):'—';
+ if(v){if(n<0)return`⛔ الجرعة متأخرة ${span(doc.expiry,todayStr())}`;if(n===0)return'💉 الجرعة اليوم';return`💉 الجرعة الجاية بعد ${span(todayStr(),doc.expiry)}`}
+ if(n<0)return`⛔ منتهي من ${span(doc.expiry,todayStr())}`;if(n===0)return'⚠️ بينتهي اليوم';
+ return`${n<=90?'⏳':'✅'} باقي ${span(todayStr(),doc.expiry)}`}
+const fmtDate=d=>d?new Date(d+'T00:00:00').toLocaleDateString(LANG==='en'?'en-GB':'ar-AE',{year:'numeric',month:'long',day:'numeric'}):'—';
 const mem=id=>M.find(m=>m.id===id), car=id=>C.find(c=>c.id===id);
 const ownerName=d=>K[d.kind].g==='m'?(mem(d.owner)?.name||''):K[d.kind].g==='c'?(car(d.owner)?.name||''):'';
-const dTitle=d=>d.kind==='passport'&&d.title?'جواز '+d.title:(d.title||K[d.kind].n);
+const natLabel=d=>d.cc?ccName(d.cc):d.title;
+const dTitle=d=>d.kind==='passport'&&(d.cc||d.title)?(LANG==='en'?'Passport ('+natLabel(d)+')':'جواز '+natLabel(d)):d.kind==='nid'&&(d.cc||d.title)?(LANG==='en'?'National ID ('+natLabel(d)+')':'هوية '+natLabel(d)):(d.title||K[d.kind].n);
 const fullTitle=d=>{const o=ownerName(d);return dTitle(d)+(o?' — '+o:'')};
 const docsOf=(id,kinds)=>D.filter(d=>d.owner===id&&(!kinds||kinds.includes(d.kind))).sort(byExp);
 const byExp=(a,b)=>(daysLeft(a.expiry)??1e9)-(daysLeft(b.expiry)??1e9);
@@ -530,6 +580,14 @@ async function compress(file,max=2000){
  try{const img=await createImageBitmap(file);const s=Math.min(1,max/Math.max(img.width,img.height));
   const c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);
   const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.86));return b&&b.size<file.size?new File([b],file.name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):file}catch(e){return file}}
+/* a photo that comes as a PDF (e.g. from a photo studio): turn its first page into a picture */
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function pdfToImage(file){await loadScript(PDFJS+'pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+ const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,pg=await pdf.getPage(1);
+ const v=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(6,1400/Math.max(v.width,v.height))});
+ const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+ await pg.render({canvasContext:x,viewport:vp}).promise;const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));return new File([b],'photo.jpg',{type:'image/jpeg'})}
+async function photoFrom(f,max){if(/pdf/i.test(f.type)||/\.pdf$/i.test(f.name)){toast('⏳ عم يحوّل الـ PDF لصورة…');try{f=await pdfToImage(f)}catch(e){alert('ما قدرت افتح ملف الـ PDF: '+e.message);return null}}return compress(f,max)}
 function toast(m){const t=document.createElement('div');t.textContent=m;t.style.cssText='position:fixed;bottom:90px;right:50%;transform:translateX(50%);background:#1f2328;color:#fff;padding:12px 18px;border-radius:12px;z-index:99;font-size:14px;max-width:90%';document.body.appendChild(t);setTimeout(()=>t.remove(),3500)}
 const show=id=>$('#'+id).classList.add('show');
 const closeOv=id=>$('#'+id).classList.remove('show');
@@ -540,7 +598,7 @@ function docCard(d,showOwner=true){const s=status(d.expiry);let img=(d.files||[]
  if(img&&!img.blob){needBlob('docs',d,img);img=null}
  const bg=img?`style="background-image:url('${objUrl(img.blob)}')"`:'';const o=showOwner?ownerName(d):'';
  const extra=d.kind==='lease'&&d.amount?` · ${esc(d.amount)} درهم`:'';
- return`<div class="card ${s}" onclick="viewDoc('${d.id}')"><div class="thumb" ${bg}>${img?'':K[d.kind].i}</div><div class="cb"><div class="ct">${K[d.kind].i} ${esc(dTitle(d))}</div><div class="cp">${o?'👤 '+esc(o)+' · ':''}${d.expiry?fmtDate(d.expiry):K[d.kind].n}${extra}${(d.files||[]).length?' · 📎'+d.files.length:''}</div><span class="badge ${s}">${leftTxt(d)}</span></div></div>`}
+ return`<div class="card ${s}" onclick="viewDoc('${d.id}')"><div class="thumb" ${bg}>${img?'':K[d.kind].i}</div><div class="cb"><div class="ct">${K[d.kind].i} ${esc(dTitle(d))}</div><div class="cp">${o?'👤 '+esc(o)+' · ':''}${d.expiry?fmtDate(d.expiry):K[d.kind].n}${extra}${(d.files||[]).length?' · 📎'+d.files.length:''}</div><span class="badge ${s}">${leftTxt(d)}</span>${(d.files||[]).length?`<button class="viewf" onclick="event.stopPropagation();showFiles('${d.id}')">👁️ عرض الملف</button>`:''}</div></div>`}
 const addCard=(txt,js)=>`<button class="addc" onclick="${js}"><b>＋</b>${txt}</button>`;
 function pill(owner,kind){const d=docsOf(owner,[kind])[0];const k=K[kind];if(!d)return`<span class="pill miss" title="${k.n} ناقص">${k.i} ناقص</span>`;
  const s=status(d.expiry);return`<span class="pill ${s}" title="${k.n}: ${leftTxt(d)}">${k.i} ${s==='exp'?'منتهي':s==='urgent'||s==='soon'?'قريب':'✓'}</span>`}
@@ -597,7 +655,7 @@ function memberView(m){
  $('#main').innerHTML=`<button class="btn soft back" onclick="location.hash=''">→ رجوع للعيلة</button>
  <div class="prof">${avatar(m)}<div><h2>${esc(m.name)}</h2><div style="color:var(--mute)">${esc(m.rel)}${m.birth?' · مواليد '+fmtDate(m.birth)+' ('+ageTxt(m.birth)+')':''}</div><div class="pills" style="justify-content:flex-start;margin-top:8px">${pill(m.id,'eid')}${pill(m.id,'passport')}${pill(m.id,'visa')}</div></div>
   <div class="acts"><button class="btn pri" onclick="openMerge('m','${m.id}')">📎 دمج ملفاته بـ PDF</button><button class="btn soft" onclick="openMember('${m.id}')">✏️ تعديل</button><button class="btn danger" onclick="delMember('${m.id}')">🗑️</button></div></div>`+
- sec('base','🪪 الأوراق الأساسية','','<div class="grid">'+photoCard+slotGrid(m.id,['eid','passport'])+(pp?addCard('🛂 أضف جواز تاني (جنسية تانية)',`openDoc(null,{kind:'passport',owner:'${m.id}'})`):'')+slotGrid(m.id,['visa','license'])+'</div>')+
+ sec('base','🪪 الأوراق الأساسية','','<div class="grid">'+photoCard+slotGrid(m.id,['eid'])+docsOf(m.id,['nid']).map(d=>docCard(d,false)).join('')+addCard('🆔 أضف هوية بلدك (مثلاً السورية)',`openDoc(null,{kind:'nid',owner:'${m.id}'})`)+slotGrid(m.id,['passport'])+(pp?addCard('🛂 أضف جواز تاني (جنسية تانية)',`openDoc(null,{kind:'passport',owner:'${m.id}'})`):'')+slotGrid(m.id,['visa','license'])+'</div>')+
  sec('more','📄 مستندات تانية','شهادة ميلاد، شهادات، تأمين صحي…',`<div class="grid">${others.map(d=>docCard(d,false)).join('')}${addCard('👶 أضف شهادة ميلاد',`openDoc(null,{kind:'birth',owner:'${m.id}'})`)}${addCard('📄 أضف مستند تاني',`openDoc(null,{kind:'pdoc',owner:'${m.id}'})`)}</div>`)+
  sec('edu','🎓 التعليم','شهادات مدرسية وجامعية',`<div class="grid">${docsOf(m.id,['school','degree','transcript','equiv']).map(d=>docCard(d,false)).join('')}${addCard('🎓 أضف شهادة مدرسية',`openDoc(null,{kind:'school',owner:'${m.id}'})`)}${addCard('🎓 أضف شهادة جامعية',`openDoc(null,{kind:'degree',owner:'${m.id}'})`)}${addCard('📊 أضف كشف علامات',`openDoc(null,{kind:'transcript',owner:'${m.id}'})`)}${addCard('📜 أضف معادلة',`openDoc(null,{kind:'equiv',owner:'${m.id}'})`)}</div>`)+
  (isChild(m)||vacs.length?sec('vacs','💉 اللقاحات','',`<div class="grid">${vacs.map(d=>docCard(d,false)).join('')}${addCard('أضف لقاح',`openDoc(null,{kind:'vaccine',owner:'${m.id}'})`)}</div>`):'');
@@ -614,14 +672,14 @@ function statusView(s){const t={exp:'⛔ المنتهية والمتأخرة',so
  $('#main').innerHTML=`<button class="btn soft back" onclick="location.hash=''">→ رجوع</button>`+sec('st',t,`(${l.length})`,`<div class="grid">${l.map(d=>docCard(d)).join('')||'<div class="empty">ما في شي هون 👌</div>'}</div>`)}
 
 /* quick photo for member */
-const qp=document.createElement('input');qp.type='file';qp.accept='image/*';qp.id='quickPh';qp.hidden=true;document.body.appendChild(qp);
-qp.onchange=async()=>{const f=qp.files[0];qp.value='';if(!f)return;const m=mem(qp.dataset.id);m.photo=await compress(f,900);if(m.photoD)trashQ.push({id:m.photoD,p:arcOf(memPath(m))});m.photoD='';m.photoK='';m.u=Date.now();await put('members',m);render();queueSync()};
+const qp=document.createElement('input');qp.type='file';qp.accept='image/*,application/pdf';qp.id='quickPh';qp.hidden=true;document.body.appendChild(qp);
+qp.onchange=async()=>{const f=qp.files[0];qp.value='';if(!f)return;const m=mem(qp.dataset.id);const ph=await photoFrom(f,900);if(!ph)return;m.photo=ph;if(m.photoD)trashQ.push({id:m.photoD,p:arcOf(memPath(m))});m.photoD='';m.photoK='';m.u=Date.now();await put('members',m);render();queueSync()};
 
 /* ---------- member form ---------- */
 function setAv(el,blob,emoji){el.style.backgroundImage=blob?`url('${URL.createObjectURL(blob)}')`:'';el.textContent=blob?'':emoji}
 function openMember(id){const m=id?mem(id):null;editing=m;memPhoto=m?.photo||null;$('#memT').textContent=m?'تعديل '+m.name:'فرد جديد';
  $('#memName').value=m?.name||'';$('#memEn').value=m?.en||'';$('#memRel').value=m?.rel||(M.length?'ابن':'أنا');$('#memBirth').value=m?.birth||'';setAv($('#memAv'),memPhoto,'📷');show('memOv');setTimeout(()=>$('#memName').focus(),50)}
-$('#memPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){memPhoto=await compress(f,900);setAv($('#memAv'),memPhoto,'📷')}};
+$('#memPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){const ph=await photoFrom(f,900);if(!ph)return;memPhoto=ph;setAv($('#memAv'),memPhoto,'📷')}};
 async function saveMember(){const name=$('#memName').value.trim();if(!name)return alert('اكتب الاسم');
  const m={...(editing||{id:uid()}),name,en:$('#memEn').value.trim(),rel:$('#memRel').value,birth:$('#memBirth').value,photo:memPhoto,u:Date.now()};if(editing&&editing.photo!==memPhoto){if(m.photoD)trashQ.push({id:m.photoD,p:arcOf(memPath(editing))});m.photoD='';m.photoK=''}
  await put('members',m);closeOv('memOv');await load();queueSync();if(!editing)location.hash='m/'+m.id;toast('انحفظ ✔')}
@@ -633,7 +691,7 @@ function openCar(id){const c=id?car(id):null;editing=c;carPhoto=c?.photo||null;$
  $('#carName').value=c?.name||'';$('#carPlate').value=c?.plate||'';$('#carEn').value=c?.en||'';$('#carNotes').value=c?.notes||'';
  $('#carOwner').innerHTML='<option value="">—</option>'+M.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');$('#carOwner').value=c?.owner||'';
  setAv($('#carAv'),carPhoto,'🚗');show('carOv')}
-$('#carPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){carPhoto=await compress(f,1200);setAv($('#carAv'),carPhoto,'🚗')}};
+$('#carPh').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(f){const ph=await photoFrom(f,1200);if(!ph)return;carPhoto=ph;setAv($('#carAv'),carPhoto,'🚗')}};
 async function saveCar(){const name=$('#carName').value.trim();if(!name)return alert('اكتب اسم السيارة');
  const c={...(editing||{id:uid()}),name,en:$('#carEn').value.trim(),plate:$('#carPlate').value.trim(),owner:$('#carOwner').value,notes:$('#carNotes').value.trim(),photo:carPhoto,u:Date.now()};if(editing&&editing.photo!==carPhoto){if(c.photoD)trashQ.push({id:c.photoD,p:['03_السيارات',carCode(editing),'_أرشيف']});c.photoD='';c.photoK=''}
  await put('cars',c);closeOv('carOv');await load();queueSync();if(!editing)location.hash='c/'+c.id;toast('انحفظ ✔')}
@@ -651,11 +709,11 @@ function openDoc(id,pre={}){const d=id?D.find(x=>x.id===id):null;editing=d;const
  $('#dOwner').innerHTML=owners.map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('');
  $('#dOwner').value=d?.owner||pre.owner||(location.hash.match(/^#[mc]\/(.+)/)||[])[1]||owners[0]?.id||'';if(!$('#dOwner').value&&owners[0])$('#dOwner').value=owners[0].id;
  $('#wOwner').classList.toggle('hide',!owners.length);$('#lOwner').textContent=g==='c'?'أي سيارة؟':'لمين؟';
- $('#dTitle').value=d?.title||'';$('#dNum').value=d?.number||'';$('#dCode').value=d?.code||'';$('#dDate').value=d?.date||'';$('#dExp').value=d?.expiry||'';$('#dAmt').value=d?.amount||'';$('#dChq').value=d?.cheques||'';$('#dNotes').value=d?.notes||'';
+ $('#dTitle').value=d?.title||'';$('#dNum').value=d?.number||'';$('#dCode').value=d?.code||'';$('#dCountry').innerHTML=ccOptions(d?(d.cc||(CC[natCode(d.title)]?natCode(d.title):'')):'');$('#dDate').value=d?.date||'';$('#dExp').value=d?.expiry||'';$('#dAmt').value=d?.amount||'';$('#dChq').value=d?.cheques||'';$('#dNotes').value=d?.notes||'';
  formFiles=d?[...(d.files||[])]:[];drawFiles();docFields();$('#docT').textContent=d?'تعديل':'إضافة '+K[kind].n;closeOv('viewOv');show('docOv')}
 function docFields(){const k=K[$('#dKind').value];const set=(w,l,txt)=>{$('#'+w).classList.toggle('hide',!txt);if(txt&&l)$('#'+l).textContent=txt};
- set('wTitle','lTitle',k.title||'اسم مختصر (اختياري)');set('wNum','lNum',k.num);set('wCode','lCode',k.code);set('wDate','lDate',k.date);set('wExp','lExp',k.exp);set('wAmt','lAmt',k.amount);$('#wChq').classList.toggle('hide',!k.chq);
- $('#wTitle').classList.toggle('hide',!k.title&&k.g==='m')}
+ set('wTitle','lTitle',k.title||'اسم مختصر (اختياري)');const ctry=['passport','nid'].includes($('#dKind').value);$('#wCountry').classList.toggle('hide',!ctry);$('#lCountry').textContent=$('#dKind').value==='passport'?'الجنسية':'البلد';set('wNum','lNum',k.num);set('wCode','lCode',k.code);set('wDate','lDate',k.date);set('wExp','lExp',k.exp);set('wAmt','lAmt',k.amount);$('#wChq').classList.toggle('hide',!k.chq);
+ $('#wTitle').classList.toggle('hide',(!k.title&&k.g==='m')||ctry)}
 function drawFiles(){$('#fList').innerHTML=formFiles.map((f,i)=>{let bg='',lab=f.blob?'📄 PDF':'☁️';if(f.blob&&f.mime.startsWith('image/')){bg=`style="background-image:url('${URL.createObjectURL(f.blob)}')"`;lab=''}return`<div class="f" ${bg}>${lab}<button onclick="formFiles.splice(${i},1);drawFiles()">×</button></div>`}).join('')}
 async function addFiles(list){for(const f of list){const c=await compress(f);formFiles.push({name:c.name||f.name,mime:c.type||f.type,blob:c})}drawFiles()}
 const drop=$('#drop');drop.onclick=()=>$('#dFiles').click();$('#dFiles').onchange=e=>{addFiles(e.target.files);e.target.value=''};
@@ -666,9 +724,10 @@ async function saveDoc(){const kind=$('#dKind').value,k=K[kind];
  const d={id:editing?.id||uid(),created:editing?.created||Date.now(),kind,owner:['m','c'].includes(k.g)?$('#dOwner').value:'',
   title:$('#dTitle').value.trim(),code:k.code?$('#dCode').value.trim():'',number:k.num?$('#dNum').value.trim():'',date:k.date?$('#dDate').value:'',expiry:k.exp?$('#dExp').value:'',
   amount:k.amount?$('#dAmt').value.trim():'',cheques:k.chq?$('#dChq').value.trim():'',notes:$('#dNotes').value.trim(),files:formFiles.map(f=>({fid:f.fid||uid(),...f})),u:Date.now()};
+ if(['passport','nid'].includes(kind)){const c=$('#dCountry').value;if(!c)return alert(kind==='passport'?'اختار الجنسية':'اختار البلد');d.cc=c;d.title=ccName(c,'ar')}
  for(const f of editing?.files||[])if(f.driveId&&!d.files.some(x=>x.driveId===f.driveId))trashQ.push({id:f.driveId,p:arcOf(docPath(editing))});
- const RENEW=['eid','passport','visa','license','mulkiya','insurance','inspection','lease'];
- const olds=!editing&&RENEW.includes(kind)?D.filter(x=>x.kind===kind&&x.owner===d.owner&&(kind==='passport'?natCode(x.title)===natCode(d.title):kind==='lease'?propCode(x)===propCode(d):true)):[];
+ const RENEW=['eid','nid','passport','visa','license','mulkiya','insurance','inspection','lease'];
+ const olds=!editing&&RENEW.includes(kind)?D.filter(x=>x.kind===kind&&x.owner===d.owner&&(['passport','nid'].includes(kind)?docNat(x)===docNat(d):kind==='lease'?propCode(x)===propCode(d):true)):[];
  if(olds.length&&confirm(`في ${olds.length>1?olds.length+' نسخ قديمة':'نسخة قديمة'} من «${dTitle(olds[0])}»${ownerName(d)?' لـ '+ownerName(d):''}. بدك تنقلها للأرشيف وتضل الجديدة بس؟`))
   for(const o of olds){await markDead(o.id,docArc(o));await del('docs',o.id)}
  try{await put('docs',d)}catch(e){return alert('ما قدرت احفظ: '+e.message)}
@@ -687,6 +746,10 @@ async function viewDoc(id){const d=D.find(x=>x.id===id);if(!d)return;if((d.files
  <button class="btn soft" onclick="openDoc('${id}')">✏️ تعديل</button>
  <button class="btn danger" onclick="delDoc('${id}')">🗑️ حذف</button>
  <button class="btn soft" onclick="closeOv('viewOv')">سكّر</button></div>`;show('viewOv')}
+async function showFiles(id){const d=D.find(x=>x.id===id);if(!d)return;if((d.files||[]).some(f=>!f.blob&&f.driveId)){toast('⏳ عم يحمّل الصور…');await ensureBlobs(d)}
+ $('#fileT').textContent=K[d.kind].i+' '+fullTitle(d)+' · '+leftTxt(d);
+ $('#fileBody').innerHTML=(d.files||[]).map(f=>!f.blob?`<div class="note">☁️ ${esc(f.name)} (ما انفتح الوصول لهالملف)</div>`:f.mime.startsWith('image/')?`<img src="${URL.createObjectURL(f.blob)}" alt="">`:`<iframe src="${URL.createObjectURL(f.blob)}"></iframe>`).join('');
+ $('#fileShare').onclick=()=>shareDoc(id);show('fileOv')}
 function openFile(id,i){window.open(URL.createObjectURL(D.find(x=>x.id===id).files[i].blob))}
 async function shareFiles(files,title){if(navigator.canShare&&navigator.canShare({files})){try{await navigator.share({files,title});return}catch(e){if(e.name==='AbortError')return}}files.forEach(f=>dl(f,f.name))}
 async function shareDoc(id){const d=D.find(x=>x.id===id);await ensureBlobs(d);shareFiles(d.files.filter(f=>f.blob).map(f=>new File([f.blob],f.name,{type:f.mime})),fullTitle(d))}
@@ -786,6 +849,7 @@ async function importBackup(file){if(!file)return;try{let o=JSON.parse(await fil
  await load();queueSync();toast(`رجعوا ${o.members.length} أفراد و${o.docs.length} مستند ✔`)}catch(e){alert('الملف مش نسخة صالحة: '+e.message)}}
 
 /* ---------- start ---------- */
+$('#langBtn .lt').textContent=LANG==='en'?'ع':'EN';
 homeView();
 openDB().then(async()=>{navigator.storage?.persist?.();[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);
  dead=await getMeta('dead')||{};trashQ=await getMeta('trash')||[];
