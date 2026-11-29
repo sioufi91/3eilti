@@ -640,8 +640,30 @@ async function placeFile(fileId,name,path,cur){const par=await folderAt(path),ke
   await gfetch(API+'/'+fileId+'?supportsAllDrives=true&fields=id'+(ps.includes(par)?'':'&addParents='+par)+(rm?'&removeParents='+rm:''),jbody('PATCH',{name}))}
  return key}
 const retry404=async fn=>{try{return await fn()}catch(e){if(e.status!==404)throw e;forgetFolders();return fn()}};
+/* a person's or a car's own folder keeps its Drive id: a changed English name renames that folder instead of making a second one,
+   and a folder left under an older name (or a duplicate) is merged into it, then put in the Drive trash once it is empty */
+const FOLDER='application/vnd.google-apps.folder';
+const kidsOf=async(p,extra='')=>(await gjson(API+'?q='+encodeURIComponent(`'${p}' in parents and trashed=false`+extra)+'&fields=files(id,name,mimeType)&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true')).files||[];
+const qName=n=>n.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+async function mergeInto(from,to){
+ for(const it of await kidsOf(from)){const twin=it.mimeType===FOLDER?(await kidsOf(to,` and mimeType='${FOLDER}' and name='${qName(it.name)}'`))[0]:null;
+  if(twin)await mergeInto(it.id,twin.id);else await gfetch(API+'/'+it.id+'?supportsAllDrives=true&fields=id&addParents='+to+'&removeParents='+from,jbody('PATCH',{}))}
+ if(!(await kidsOf(from)).length)await gfetch(API+'/'+from+'?supportsAllDrives=true&fields=id',jbody('PATCH',{trashed:true}))}
+async function ownFolder(rec,store,parentPath,name,olds){const par=await folderAt(parentPath),base=folderId+'/'+parentPath.join('/');let id=rec.fd||'';
+ if(id){try{const f=await gjson(API+'/'+id+'?fields=name,parents,trashed&supportsAllDrives=true');if(f.trashed||!(f.parents||[]).includes(par))id=''}catch(e){if(e.status!==404)throw e;id=''}}
+ const names=[name,...olds.filter(n=>n&&n!==name)],cands=(await kidsOf(par,` and mimeType='${FOLDER}'`)).filter(f=>names.includes(f.name));
+ if(!id)id=(cands.find(f=>f.name===name)||cands[0])?.id||'';
+ if(!id)id=(await gjson(API+'?fields=id&supportsAllDrives=true',jbody('POST',{name,mimeType:FOLDER,parents:[par]}))).id;
+ else{const f=await gjson(API+'/'+id+'?fields=name&supportsAllDrives=true');if(f.name!==name)await gfetch(API+'/'+id+'?supportsAllDrives=true&fields=id',jbody('PATCH',{name}))}
+ for(const c of cands)if(c.id!==id)await mergeInto(c.id,id);
+ for(const k of Object.keys(FC))if(names.some(n=>k===base+'/'+n||k.startsWith(base+'/'+n+'/')))delete FC[k];
+ FC[base+'/'+name]=id;localStorage.setItem('kh_fc',JSON.stringify(FC));
+ if(rec.fd!==id||rec.fdn!==name){rec.fd=id;rec.fdn=name;await put(store,rec)}}
 async function buildTree(){
  for(const p of SKEL)await folderAt(p);
+ const mine=new Set([...M.map(memCode),...C.map(carCode)]),free=a=>a.filter(n=>n&&!mine.has(n));
+ for(const m of M)await ownFolder(m,'members',['01_الأفراد'],memCode(m),free([m.fdn,slug(String(m.name||'').split(/\s+/)[0],24),slug(m.en,24)]));
+ for(const c of C)await ownFolder(c,'cars',['03_السيارات'],carCode(c),free([c.fdn,[slug(c.name,16),slug(c.plate,14).replace(/-/g,'')].filter(Boolean).join('-')]));
  for(const m of M){for(const sub of['مستندات_رسمية','تعليم','_أرشيف'])await folderAt(memPath(m,sub));if(isChild(m))await folderAt(memPath(m,'لقاحات'))}
  for(const c of C)await folderAt(['03_السيارات',carCode(c),'_أرشيف']);
  for(const d of D)if(d.kind==='lease')await folderAt(['02_البيت_والعقارات','عقود_إيجار',propCode(d),'_أرشيف'])}
