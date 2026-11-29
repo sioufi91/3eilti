@@ -368,7 +368,8 @@ const $=s=>document.querySelector(s);
 let oauthNext='';(()=>{const h=location.hash;if(!/(access_token|error)=/.test(h)||!/state=/.test(h))return;const p=new URLSearchParams(h.slice(1));let o=null;try{o=JSON.parse(localStorage.getItem('kh_oauth'))}catch(e){}
  localStorage.removeItem('kh_oauth');history.replaceState(null,'',location.pathname+location.search+((o&&o.h)||''));
  if(!o||o.st!==p.get('state')||Date.now()-o.t>900000)return;
- if(p.get('access_token')){window.__tok={t:p.get('access_token'),e:Date.now()+(+p.get('expires_in')||3600)*1000,s:p.get('scope')||''};oauthNext=o.next||'sync'}else oauthNext='err:'+(p.get('error')||'')})();
+ if(p.get('access_token')){window.__tok={t:p.get('access_token'),e:Date.now()+(+p.get('expires_in')||3600)*1000,s:p.get('scope')||''};oauthNext=o.next||'sync';localStorage.removeItem('kh_qt');localStorage.removeItem('kh_qfail')}
+ else if(o.next==='quiet')localStorage.setItem('kh_qfail',Date.now());else oauthNext='err:'+(p.get('error')||'')})();
 /* g: m=member, c=car, property, lease, other */
 const K={
  eid:{n:'الهوية الإماراتية',i:'🪪',g:'m',num:'رقم الهوية',exp:'تاريخ الانتهاء'},
@@ -555,6 +556,16 @@ function redirectLogin(next){const st=uid();localStorage.setItem('kh_oauth',JSON
  const q=new URLSearchParams({client_id:CFG.clientId,redirect_uri:location.origin+'/',response_type:'token',scope:CFG.scope+(localStorage.getItem('kh_cal')==='1'?' '+CAL_SCOPE:''),state:st,include_granted_scopes:'true'});
  if(userEmail)q.set('login_hint',userEmail);else q.set('prompt','select_account');
  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;return new Promise(()=>{})}
+/* quiet sign-in: this device is linked to Drive but holds no key (keys last one hour and are never stored) - the page goes to Google and comes straight back, with no screen when the account is already signed in */
+function quietLogin(){try{if(!driveOn()||!userEmail||(tok&&Date.now()<tokExp-60000)||window.__tok||!navigator.onLine||!/^https:/.test(location.origin))return false;
+  const now=Date.now(),qt=+localStorage.getItem('kh_qt')||0,qf=+localStorage.getItem('kh_qfail')||0;if(now-qt<300000||now-qf<1800000)return false;
+  const st=uid();localStorage.setItem('kh_qt',now);localStorage.setItem('kh_oauth',JSON.stringify({st,next:'quiet',h:/^#[mc]\//.test(location.hash)?location.hash:'',t:now}));
+  location.replace('https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams({client_id:CFG.clientId,redirect_uri:location.origin+'/',response_type:'token',scope:CFG.scope+(localStorage.getItem('kh_cal')==='1'?' '+CAL_SCOPE:''),state:st,include_granted_scopes:'true',prompt:'none',login_hint:userEmail}));return true}catch(e){return false}}
+/* back to the app, or every two minutes while it is open: fetch what the rest of the family added */
+let appReady=false;function wake(){if(!appReady||!driveOn()||document.hidden||!navigator.onLine||syncing)return;
+ if(tok&&Date.now()<tokExp-60000){if(Date.now()-(+localStorage.getItem('kh_last')||0)>45000)sync();return}
+ const busy=document.querySelector('.ov.show:not(#lockOv)');if(!busy&&(!LK||document.body.classList.contains('locked')))quietLogin()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(wake,500)});addEventListener('online',()=>setTimeout(wake,500));setInterval(wake,120000);
 /* a sign-in window is tried first; where it cannot open, the whole page goes to Google and comes back */
 async function token(interactive,next){if(tok&&Date.now()<tokExp-60000)return tok;
  if(STANDALONE()){if(interactive)return redirectLogin(next);throw new Error('login')}
@@ -663,7 +674,7 @@ const qName=n=>n.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
 async function mergeInto(from,to){
  for(const it of await kidsOf(from)){const twin=it.mimeType===FOLDER?(await kidsOf(to,` and mimeType='${FOLDER}' and name='${qName(it.name)}'`))[0]:null;
   if(twin)await mergeInto(it.id,twin.id);else await gfetch(API+'/'+it.id+'?supportsAllDrives=true&fields=id&addParents='+to+'&removeParents='+from,jbody('PATCH',{}))}
- if(!(await kidsOf(from)).length)await gfetch(API+'/'+from+'?supportsAllDrives=true&fields=id',jbody('PATCH',{trashed:true}))}
+ if(!(await kidsOf(from)).length)try{await gfetch(API+'/'+from+'?supportsAllDrives=true&fields=id',jbody('PATCH',{trashed:true}))}catch(e){if(e.status===401)throw e;console.warn('empty folder',e)}}
 async function ownFolder(rec,store,parentPath,name,olds){const par=await folderAt(parentPath),base=folderId+'/'+parentPath.join('/');let id=rec.fd||'';
  if(id){try{const f=await gjson(API+'/'+id+'?fields=name,parents,trashed&supportsAllDrives=true');if(f.trashed||!(f.parents||[]).includes(par))id=''}catch(e){if(e.status!==404)throw e;id=''}}
  const names=[name,...olds.filter(n=>n&&n!==name)],cands=(await kidsOf(par,` and mimeType='${FOLDER}'`)).filter(f=>names.includes(f.name));
@@ -708,7 +719,10 @@ function setSync(s,msg){const el=$('#sync');if(!el)return;const t={off:'💻 ع�
 function queueSync(){if(!driveOn())return;clearTimeout(syncTimer);syncTimer=setTimeout(sync,700)}
 async function sync(interactive){if(!driveOn())return setSync('off');if(syncing){again=true;return}syncing=true;setSync('saving');
  try{await token();
-  await fixRoot();await retry404(buildTree);
+  await fixRoot();
+  try{const r0=await readJson(vaultId);dead=mergeDead(dead,r0.dead);M=famOrder(mergeArr(M,r0.members,dead));C=mergeArr(C,r0.cars,dead);D=mergeArr(D,r0.docs,dead);
+   await replaceStore('members',M);await replaceStore('cars',C);await replaceStore('docs',D);await setMeta('dead',dead);render()}catch(e){if(e.status===401||e.status===404)throw e;console.warn('pull',e)}
+  const tree=async()=>{try{await retry404(buildTree)}catch(e){if(e.status===401)throw e;console.warn('tree',e)}};await tree();
   const vk=localStorage.getItem('kh_vplace');try{const k=await retry404(()=>placeFile(vaultId,CFG.vaultName,['00_البيانات'],vk));localStorage.setItem('kh_vplace',k)}catch(e){console.warn('vault place',e)}
   const one=async(store,rec,blobKey,idKey,keyKey,name,path)=>{try{
     if(rec[blobKey]&&!rec[idKey]){rec[idKey]=await retry404(async()=>uploadBlob(rec[blobKey],name,await folderAt(path)));rec[keyKey]=FC[folderId+'/'+path.join('/')]+'/'+name;return true}
@@ -728,12 +742,19 @@ async function sync(interactive){if(!driveOn())return setSync('off');if(syncing)
   const now=(await gjson(API+'/'+vaultId+'?fields=version&supportsAllDrives=true')).version;
   if(now!==ver&&attempt<3)continue;
   await writeJson(vaultId,serialize());break}
-  await buildTree();if(await placeAll())again=true;
+  await tree();if(await placeAll())again=true;
   const tq=[...trashQ];trashQ=[];await setMeta('trash',[]);
   for(const it of tq)try{if(typeof it==='string')await trashFile(it);else await retry404(()=>placeFile(it.id,null,it.p))}catch(e){if(e.status!==404)console.warn('archive',e)}
-  setSync('ok');localStorage.setItem('kh_last',Date.now());calSync()}
+  setSync('ok');localStorage.setItem('kh_last',Date.now());calSync();twinCheck()}
  catch(e){console.warn(e);setSync(e.status===401||/popup|auth|access_denied|^login$/.test(e.message)?'login':'err',e.status===401||/popup|^login$/.test(e.message)?'':e.message.slice(0,40));tok=e.status===401?null:tok}
  finally{syncing=false;render();if(again){again=false;queueSync()}}}
+/* this device works on its owner's own file while a relative has shared the family's file: they would never see each other's papers */
+async function twinCheck(){try{if(Date.now()-(+localStorage.getItem('kh_twin')||0)<86400000)return;
+  const list=(await gjson(API+'?q='+encodeURIComponent(`name='${CFG.vaultName}' and trashed=false`)+'&fields=files(id,parents,owners(emailAddress,displayName))&includeItemsFromAllDrives=true&supportsAllDrives=true')).files||[];
+  const cur=list.find(f=>f.id===vaultId),own=f=>f&&f.owners?.[0]?.emailAddress,other=list.find(f=>f.id!==vaultId&&own(f)&&own(f)!==userEmail&&f.parents?.[0]);
+  if(!cur||own(cur)!==userEmail||!other)return;localStorage.setItem('kh_twin',Date.now());
+  if(await ask((LANG==='en'?'':'شاركك ')+(other.owners[0].displayName||own(other))+(LANG==='en'?' shared the family file with you, but this device works on a separate file of your own, so neither of you sees what the other adds.\nMove to the shared family file? Your papers move with you.':' ملف العائلة، لكن هذا الجهاز يعمل على ملف آخر خاص بك، لذلك لا يرى أحدكما ما يضيفه الآخر.\nهل تنتقل إلى ملف العائلة المشترك؟ أوراقك تنتقل معك.')))
+   {FC={};localStorage.removeItem('kh_fc');localStorage.removeItem('kh_root');localStorage.removeItem('kh_vplace');await useVault(other.id,other.parents[0])}}catch(e){console.warn('twin',e)}}
 async function markDead(id,items){dead[id]=Date.now();await setMeta('dead',dead);for(const it of items||[])if(it&&it.id)trashQ.push(it);await setMeta('trash',trashQ)}
 const docArc=d=>{const p=arcOf(docPath(d));return(d.files||[]).filter(f=>f.driveId).map(f=>({id:f.driveId,p}))};
 
@@ -750,8 +771,8 @@ async function connectDrive(){try{await token(true,'connect');
   const q=encodeURIComponent(`name='${CFG.vaultName}' and trashed=false`);
   const list=(await gjson(API+'?q='+q+'&fields=files(id,name,parents,owners(emailAddress,displayName),modifiedTime)&orderBy=modifiedTime desc&includeItemsFromAllDrives=true&supportsAllDrives=true')).files||[];
   $('#startBody').innerHTML=`<div class="note" style="margin-top:0">سجّلت الدخول بـ <b>${esc(userEmail)}</b></div>`+
-   (list.length?`<label>تم العثور على ملف «عيلتي» في Drive:</label>`+list.map(f=>`<button class="btn soft" style="width:100%;margin-top:6px;text-align:right" onclick="useVault('${f.id}','${(f.parents||[''])[0]}')">🗂️ ${esc(f.owners?.[0]?.displayName||f.owners?.[0]?.emailAddress||'')}${f.owners?.[0]?.emailAddress===userEmail?' (لك)':' (مشاركة معك)'} · ${new Date(f.modifiedTime).toLocaleDateString(LANG==='en'?'en-GB':'ar-AE')}</button>`).join(''):`<div class="note">لا يوجد ملف «عيلتي» في هذا الحساب بعد. إذا أنشأه زوجك أو زوجتك، فاطلب مشاركته معك أولًا.</div>`)+
-   `<button class="btn pri" style="width:100%;margin-top:14px" onclick="newVault()">＋ ابدأ ملفًا جديدًا${M.length||D.length?' (وانقل الأوراق الموجودة على هذا الجهاز)':''}</button>`}
+   (list.length?`<label>تم العثور على ملف «عيلتي» في Drive:</label>`+list.map(f=>`<button class="btn ${f.owners?.[0]?.emailAddress===userEmail?'soft':'pri'}" style="width:100%;margin-top:6px;text-align:right" onclick="useVault('${f.id}','${(f.parents||[''])[0]}')">🗂️ ${esc(f.owners?.[0]?.displayName||f.owners?.[0]?.emailAddress||'')}${f.owners?.[0]?.emailAddress===userEmail?' (لك)':' (مشاركة معك)'} · ${new Date(f.modifiedTime).toLocaleDateString(LANG==='en'?'en-GB':'ar-AE')}</button>`).join(''):`<div class="note">لا يوجد ملف «عيلتي» في هذا الحساب بعد. إذا أنشأه زوجك أو زوجتك، فاطلب مشاركته معك أولًا.</div>`)+
+   `<button class="btn ${list.some(f=>f.owners?.[0]?.emailAddress!==userEmail)?'ghost':'pri'}" style="width:100%;margin-top:14px" onclick="newVault()">＋ ابدأ ملفًا جديدًا${M.length||D.length?' (وانقل الأوراق الموجودة على هذا الجهاز)':''}</button>`}
  catch(e){say('تعذّر الاتصال بـ Google: '+e.message)}}
 async function newVault(){try{folderId=await createFolder(CFG.folderName);
   const r=await gjson(UP+'?uploadType=multipart&fields=id',{method:'POST',body:(()=>{const fd=new FormData();fd.append('metadata',new Blob([JSON.stringify({name:CFG.vaultName,parents:[folderId],mimeType:'application/json'})],{type:'application/json'}));fd.append('file',new Blob(['{}'],{type:'application/json'}));return fd})()});
@@ -1364,7 +1385,8 @@ $('#langBtn .lt').textContent=LANG==='en'?'ع':'EN';
 dmyInputs();
 homeView();
 lockBtnState();calBtn();
-openDB().then(async()=>{await unlockGate();navigator.storage?.persist?.();[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);M=famOrder(M);
+const leaving=!oauthNext&&quietLogin();
+if(!leaving)openDB().then(async()=>{await unlockGate();navigator.storage?.persist?.();[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);M=famOrder(M);appReady=true;
  dead=await getMeta('dead')||{};trashQ=await getMeta('trash')||[];
  if(!M.length&&!C.length&&!D.length)await migrateV1();render();janReview();
  if(window.__tok){tok=__tok.t;tokExp=__tok.e;tokScope=__tok.s;delete window.__tok}
