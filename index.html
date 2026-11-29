@@ -361,6 +361,11 @@ const ask=msg=>dlg(msg,{danger:/حذف|إزالة|فصل/.test(msg)}),say=msg=>d
 </script>
 <script>
 const $=s=>document.querySelector(s);
+/* back from Google's own sign-in page: used whenever the browser will not open a sign-in window (an iPhone home-screen app, or a blocked pop-up) */
+let oauthNext='';(()=>{const h=location.hash;if(!/(access_token|error)=/.test(h)||!/state=/.test(h))return;const p=new URLSearchParams(h.slice(1));let o=null;try{o=JSON.parse(localStorage.getItem('kh_oauth'))}catch(e){}
+ localStorage.removeItem('kh_oauth');history.replaceState(null,'',location.pathname+location.search+((o&&o.h)||''));
+ if(!o||o.st!==p.get('state')||Date.now()-o.t>900000)return;
+ if(p.get('access_token')){window.__tok={t:p.get('access_token'),e:Date.now()+(+p.get('expires_in')||3600)*1000,s:p.get('scope')||''};oauthNext=o.next||'sync'}else oauthNext='err:'+(p.get('error')||'')})();
 /* g: m=member, c=car, property, lease, other */
 const K={
  eid:{n:'الهوية الإماراتية',i:'🪪',g:'m',num:'رقم الهوية',exp:'تاريخ الانتهاء'},
@@ -532,9 +537,17 @@ const driveOn=()=>mode==='drive'&&CFG.clientId&&vaultId;
 function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('تعذّر تحميل '+src));document.head.appendChild(s)})}
 async function initGis(){if(tc)return;await loadScript('https://accounts.google.com/gsi/client');
  tc=google.accounts.oauth2.initTokenClient({client_id:CFG.clientId,scope:CFG.scope+(localStorage.getItem('kh_cal')==='1'?' '+CAL_SCOPE:''),callback:()=>{}})}
-async function token(interactive){if(tok&&Date.now()<tokExp-60000)return tok;await initGis();authUntil=Date.now()+600000;
+const STANDALONE=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+function redirectLogin(next){const st=uid();localStorage.setItem('kh_oauth',JSON.stringify({st,next:next||'sync',h:/^#[mc]\//.test(location.hash)?location.hash:'',t:Date.now()}));
+ const q=new URLSearchParams({client_id:CFG.clientId,redirect_uri:location.origin+'/',response_type:'token',scope:CFG.scope+(localStorage.getItem('kh_cal')==='1'?' '+CAL_SCOPE:''),state:st,include_granted_scopes:'true'});
+ if(userEmail)q.set('login_hint',userEmail);else q.set('prompt','select_account');
+ location.href='https://accounts.google.com/o/oauth2/v2/auth?'+q;return new Promise(()=>{})}
+/* a sign-in window is tried first; where it cannot open, the whole page goes to Google and comes back */
+async function token(interactive,next){if(tok&&Date.now()<tokExp-60000)return tok;
+ if(STANDALONE()){if(interactive)return redirectLogin(next);throw new Error('login')}
+ if(!tc)await initGis();authUntil=Date.now()+600000;
  return new Promise((res,rej)=>{tc.callback=r=>{if(r.error)return rej(new Error(r.error));tok=r.access_token;tokScope=r.scope||'';tokExp=Date.now()+r.expires_in*1000;res(tok)};
-  tc.error_callback=e=>rej(new Error(e.type||'popup'));tc.requestAccessToken({prompt:interactive?'select_account':'',login_hint:userEmail||undefined})}).finally(()=>{authUntil=0;lastAct=Date.now()})}
+  tc.error_callback=e=>rej(new Error(e.type||'popup'));tc.requestAccessToken({prompt:interactive?'select_account':'',login_hint:userEmail||undefined})}).catch(e=>{if(interactive&&/popup_failed_to_open/.test(e.message))return redirectLogin(next);throw e}).finally(()=>{authUntil=0;lastAct=Date.now()})}
 async function gfetch(url,opt={}){const t=await token();const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+t}});
  if(r.status===401){tok=null;throw Object.assign(new Error('auth'),{status:401})}
  if(!r.ok){const e=new Error('Drive '+r.status);e.status=r.status;throw e}return r}
@@ -681,7 +694,7 @@ async function sync(interactive){if(!driveOn())return setSync('off');if(syncing)
   const tq=[...trashQ];trashQ=[];await setMeta('trash',[]);
   for(const it of tq)try{if(typeof it==='string')await trashFile(it);else await retry404(()=>placeFile(it.id,null,it.p))}catch(e){if(e.status!==404)console.warn('archive',e)}
   setSync('ok');localStorage.setItem('kh_last',Date.now());calSync()}
- catch(e){console.warn(e);setSync(e.status===401||/popup|auth|access_denied/.test(e.message)?'login':'err',e.status===401?'':e.message.slice(0,40));tok=e.status===401?null:tok}
+ catch(e){console.warn(e);setSync(e.status===401||/popup|auth|access_denied|^login$/.test(e.message)?'login':'err',e.status===401||/popup|^login$/.test(e.message)?'':e.message.slice(0,40));tok=e.status===401?null:tok}
  finally{syncing=false;render();if(again){again=false;queueSync()}}}
 async function markDead(id,items){dead[id]=Date.now();await setMeta('dead',dead);for(const it of items||[])if(it&&it.id)trashQ.push(it);await setMeta('trash',trashQ)}
 const docArc=d=>{const p=arcOf(docPath(d));return(d.files||[]).filter(f=>f.driveId).map(f=>({id:f.driveId,p}))};
@@ -694,7 +707,7 @@ function needBlob(store,rec,f){const id=f?f.driveId:rec.photoD;if(!id||!driveOn(
 async function ensureBlobs(d){if(!driveOn())return;await Promise.all((d.files||[]).filter(f=>!f.blob&&f.driveId).map(async f=>{try{f.blob=await getMedia(f.driveId)}catch(e){}}));await put('docs',d)}
 
 /* connect flows */
-async function connectDrive(){try{await token(true);
+async function connectDrive(){try{await token(true,'connect');
   const me=await gjson('https://www.googleapis.com/oauth2/v3/userinfo');userEmail=me.email||'';localStorage.setItem('kh_email',userEmail);
   const q=encodeURIComponent(`name='${CFG.vaultName}' and trashed=false`);
   const list=(await gjson(API+'?q='+q+'&fields=files(id,name,parents,owners(emailAddress,displayName),modifiedTime)&orderBy=modifiedTime desc&includeItemsFromAllDrives=true&supportsAllDrives=true')).files||[];
@@ -710,7 +723,7 @@ async function useVault(id,parent){vaultId=id;folderId=parent;mode='drive';
  closeOv('startOv');await sync();toast('تم ✔ أصبحت أوراق العائلة على Google Drive')}
 function useLocal(){mode='local';localStorage.setItem('kh_mode','local');closeOv('startOv');setSync('off')}
 function openStart(){$('#setFam').options[0].text=LANG==='en'?'— choose —':'— اختر —';$('#setFam').value=FAM;$('#setNat').innerHTML=ccOptions(HOME);$('#setRes').innerHTML=ccOptions(RC);$('#startBody').innerHTML=driveOn()?`<div class="note" style="margin-top:0">✅ «عيلتي» متصل بـ Google Drive${userEmail?' بحساب <b>'+esc(userEmail)+'</b>':''}.<br>آخر مزامنة: ${localStorage.getItem('kh_last')?fmtDT(+localStorage.getItem('kh_last')):'—'}</div><button class="btn pri" style="width:100%;margin-top:10px" onclick="closeOv('startOv');sync()">🔄 مزامنة الآن</button>`:CFG.clientId?`<button class="btn pri" style="width:100%" onclick="connectDrive()"><b>G</b>&nbsp; تسجيل الدخول بحساب Google</button><div class="note">تُحفظ الأوراق في مجلد "${CFG.folderName}" في Drive الخاص بك، ${SINGLE()?'ويمكنك مشاركته مع من تريد.':'ويمكنك مشاركته مع زوجتك.'}</div>`:`<div class="note" style="margin-top:0">لم يُعدّ الربط مع Google Drive بعد (يحتاج إلى Client ID).</div>`;$('#discBox').innerHTML=driveOn()?'<button class="btn danger" onclick="disconnect()">افصل هذا الجهاز عن Drive</button>':'';show('startOv')}
-function syncClick(){const s=$('#sync').dataset.s;if(s==='off'||s==='ok')openStart();else sync()}
+function syncClick(){const s=$('#sync').dataset.s;if(s==='off'||s==='ok')openStart();else token(true,'sync').then(()=>sync(),()=>setSync('login'))}
 async function shareVault(){const email=await askText('بريد Gmail لزوجتك أو زوجك (أو لأي شخص تريد أن يطّلع على أوراق العائلة):');if(!email)return;
  try{await gfetch(API+'/'+folderId+'/permissions?sendNotificationEmail=true&supportsAllDrives=true&emailMessage='+encodeURIComponent('شاركتك أوراق العائلة في برنامج «عيلتي».\n\n1. افتح الرابط: https://3elti.com\n2. اضغط «تسجيل الدخول بحساب Google» واختر هذا البريد نفسه.\nستظهر لك الأوراق كلها بعد ذلك.\n\nI shared the family papers with you in the 3elti app. Open https://3elti.com and sign in with this same Google account.'),jbody('POST',{type:'user',role:'writer',emailAddress:email.trim()}));
   toast('تم ✔ أُرسل بريد إلكتروني، وعند فتح البرنامج وتسجيل الدخول ستظهر أوراق العائلة')}catch(e){say('تعذّرت المشاركة: '+e.message)}}
@@ -1172,8 +1185,9 @@ async function calToggle(){if(!driveOn())return say('ربط التقويم يح�
  if(localStorage.getItem('kh_cal')==='1'){if(!await ask('التذكيرات مربوطة بتقويم Google. هل تريد إيقاف الربط؟ تبقى المواعيد الموجودة في التقويم كما هي.'))return;
   localStorage.removeItem('kh_cal');tc=null;tok=null;calBtn();return toast('أُوقف ربط التقويم')}
  if(!await ask('سيُنشئ البرنامج تقويمًا باسم «عيلتي — تذكيرات» في حسابك على Google، ويضيف إليه مواعيد انتهاء الأوراق تلقائيًا.\nيرسل إليك Google إشعارًا وبريدًا إلكترونيًا قبل الانتهاء بثلاثة أشهر، ثم بشهر، ثم بأسبوع، ثم بيوم.\nهل تريد المتابعة؟'))return;
- localStorage.setItem('kh_cal','1');tc=null;tok=null;
- try{await token(true);if(tokScope&&!tokScope.includes('calendar.app.created'))throw new Error('scope');
+ localStorage.setItem('kh_cal','1');tc=null;tok=null;return calFinish()}
+async function calFinish(){
+ try{await token(true,'cal');if(tokScope&&!tokScope.includes('calendar.app.created'))throw new Error('scope');
   while(calBusy)await new Promise(r=>setTimeout(r,200));calBusy=true;let n;try{n=await calRun(true)}finally{calBusy=false}
   calBtn();toast('تم ربط التقويم ✔ عدد المواعيد: '+n)}
  catch(e){localStorage.removeItem('kh_cal');tc=null;tok=null;calBtn();say(e.message==='scope'||e.status===403?'لم يُسمح للبرنامج باستخدام التقويم. أعد المحاولة ووافق على صلاحية التقويم في نافذة Google.':'تعذّر ربط التقويم: '+e.message)}}
@@ -1233,7 +1247,11 @@ lockBtnState();calBtn();
 openDB().then(async()=>{await unlockGate();navigator.storage?.persist?.();[M,C,D]=await Promise.all([all('members'),all('cars'),all('docs')]);M=famOrder(M);
  dead=await getMeta('dead')||{};trashQ=await getMeta('trash')||[];
  if(!M.length&&!C.length&&!D.length)await migrateV1();render();janReview();
- if(driveOn()){setSync('login');sync()}else{setSync('off');if(CFG.clientId&&!mode)openStart()}})
+ if(window.__tok){tok=__tok.t;tokExp=__tok.e;tokScope=__tok.s;delete window.__tok}
+ if(oauthNext==='connect'&&tok){setSync('off');openStart();connectDrive()}
+ else{if(driveOn()){setSync('login');sync()}else{setSync('off');if(CFG.clientId&&!mode)openStart()}
+  if(oauthNext==='cal'&&tok)calFinish();else if(oauthNext.startsWith('err:'))say('تعذّر الاتصال بـ Google: '+oauthNext.slice(4))}
+ if(CFG.clientId&&!STANDALONE())initGis().catch(()=>{})})
  .catch(e=>$('#main').innerHTML='<div class="empty">لم يسمح المتصفح بالتخزين: '+esc(e.message)+'</div>');
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
