@@ -442,14 +442,21 @@ async function unseal(r){if(!r||!r._e)return r;const b=new Uint8Array(r._e),pt=n
 const dbc='BroadcastChannel' in self?new BroadcastChannel('kh_db'):null;let wiping=false;if(dbc)dbc.onmessage=e=>{if(e.data==='__wipe'){wiping=true;try{db.close()}catch(x){}document.body.style.visibility='hidden'}else if(e.data==='__wiped')location.reload();else delete mirror[e.data]};
 addEventListener('storage',e=>{if(e.key==='kh_lock'&&!wiping)location.reload()});
 const sealing=()=>MK&&!noSeal&&localStorage.getItem('kh_lock');
-function mir(s){return mirror[s]||(mirror[s]=(async()=>{const m=new Map();for(const r of await rawAll(s)){try{m.set(r.id,await unseal(r))}catch(e){console.warn('lock: unreadable record',s,r.id)}}return m})())}
-const all=async s=>{if(MK)return[...(await mir(s)).values()].map(o=>({...o}));const a=await rawAll(s);if(a.some(r=>r&&r._e)){if(localStorage.getItem('kh_lock')){location.reload();await new Promise(()=>{})}return a.filter(r=>!r._e)}return a};
-const put=async(s,o)=>{await rawPut(s,sealing()?await seal(o):o);if(mirror[s])(await mirror[s]).set(o.id,o);dbc&&dbc.postMessage(s)};
+/* iPhone often refuses to store a picture object ("Error preparing Blob/File data"): pictures are stored as plain bytes and turned back into pictures when read */
+async function pack(o){if(o instanceof Blob){try{return{__ab:await o.arrayBuffer(),t:o.type}}catch(e){console.warn('unreadable picture dropped',e);return undefined}}
+ if(Array.isArray(o)){const a=[];for(const x of o)a.push(await pack(x));return a}
+ if(o&&typeof o==='object'&&!(o instanceof ArrayBuffer)&&!ArrayBuffer.isView(o)){const r={};for(const k in o){const v=await pack(o[k]);if(v!==undefined)r[k]=v}return r}return o}
+function unpack(o){if(!o||typeof o!=='object'||o instanceof Blob||o instanceof ArrayBuffer||ArrayBuffer.isView(o))return o;
+ if(o.__ab instanceof ArrayBuffer)return new Blob([o.__ab],{type:o.t||''});if(Array.isArray(o))return o.map(unpack);const r={};for(const k in o)r[k]=unpack(o[k]);return r}
+const recSig=o=>JSON.stringify(o,(k,v)=>v instanceof Blob?{b:v.size,t:v.type}:v);
+function mir(s){return mirror[s]||(mirror[s]=(async()=>{const m=new Map();for(const r of await rawAll(s)){try{m.set(r.id,unpack(await unseal(r)))}catch(e){console.warn('lock: unreadable record',s,r.id)}}return m})())}
+const all=async s=>{if(MK)return[...(await mir(s)).values()].map(o=>({...o}));const a=await rawAll(s);if(a.some(r=>r&&r._e)){if(localStorage.getItem('kh_lock')){location.reload();await new Promise(()=>{})}return a.filter(r=>!r._e).map(unpack)}return a.map(unpack)};
+const put=async(s,o)=>{await rawPut(s,sealing()?await seal(o):await pack(o));if(mirror[s])(await mirror[s]).set(o.id,o);dbc&&dbc.postMessage(s)};
 const del=async(s,id)=>{await rawDel(s,id);if(mirror[s])(await mirror[s]).delete(id);dbc&&dbc.postMessage(s)};
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2);
-const getMeta=async id=>MK?(await mir('meta')).get(id)?.v:new Promise(r=>{const q=st('meta','readonly').get(id);q.onsuccess=()=>r(q.result?.v);q.onerror=()=>r()});
+const getMeta=async id=>MK?(await mir('meta')).get(id)?.v:new Promise(r=>{const q=st('meta','readonly').get(id);q.onsuccess=()=>r(unpack(q.result?.v));q.onerror=()=>r()});
 const setMeta=(id,v)=>put('meta',{id,v});
-async function replaceStore(s,arr){const ids=new Set(arr.map(x=>x.id));for(const x of await all(s))if(!ids.has(x.id))await del(s,x.id);for(const x of arr)await put(s,x)}
+async function replaceStore(s,arr){const ids=new Set(arr.map(x=>x.id)),cur=new Map();for(const x of await all(s)){if(!ids.has(x.id))await del(s,x.id);else cur.set(x.id,recSig(x))}for(const x of arr)if(cur.get(x.id)!==recSig(x))await put(s,x)}
 
 /* ---------- app lock: screens ---------- */
 let lockRes=null,lockBusy=false,lockTick=null,lastAct=Date.now(),authUntil=0;
@@ -516,7 +523,7 @@ async function bioEnable(raw){const salt=rnd(32);
 const bioErr=e=>e&&e.message==='noprf'?'هذا الجهاز أو المتصفح لا يدعم الفتح الآمن بالبصمة. يبقى الرمز السري طريقة الفتح.':'لم يكتمل تفعيل البصمة.';
 async function lockSetup(){const p=$('#lkNew').value,bad=pinBad(p,$('#lkNew2').value);if(bad)return lockNote(bad);if(lockBusy)return;lockBusy=true;lockNote('جارٍ تشفير الأوراق على هذا الجهاز…');
  try{const raw=rnd(32),salt=rnd(16),n=600000,cfg={v:1,s:lb64(salt),n,...await wrapMK(raw,await pinKey(p,salt,n)),idle:2,kb:/\D/.test(pinNorm(p))?1:0};
-  const data={};for(const s of STORES)data[s]=await rawAll(s);
+  const data={};for(const s of STORES)data[s]=(await rawAll(s)).map(unpack);
   MK=await aesKey(raw);LK=cfg;lockSave();mirror={};
   for(const s of STORES)for(const o of data[s])await put(s,o);
   try{indexedDB.deleteDatabase('family-vault')}catch(e){}
@@ -530,7 +537,7 @@ async function lockChange(){const p=$('#lkNew').value,bad=pinBad(p,$('#lkNew2').
  const salt=rnd(16);LK={...LK,s:lb64(salt),n:600000,...await wrapMK(raw,await pinKey(p,salt,600000)),kb:/\D/.test(pinNorm(p))?1:0};raw.fill(0);lockSave();closeOv('lockSetOv');toast('تم تغيير الرمز السري ✔')}
 async function lockOff(){const raw=await curRaw();if(!raw)return;raw.fill(0);if(!await ask('هل تريد إيقاف القفل؟ ستبقى الأوراق على هذا الجهاز بلا تشفير، ويفتح البرنامج بلا رمز.'))return;
  lockNote('جارٍ فك التشفير…');const data={};for(const s of STORES)data[s]=await all(s);noSeal=true;
- for(const s of STORES)for(const o of data[s])await rawPut(s,o);
+ for(const s of STORES)for(const o of data[s])await rawPut(s,await pack(o));
  localStorage.removeItem('kh_lock');localStorage.removeItem('kh_lockf');LK=null;MK=null;mirror={};noSeal=false;lockBtnState();closeOv('lockSetOv');toast('أُوقف القفل')}
 
 
