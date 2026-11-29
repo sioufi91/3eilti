@@ -862,13 +862,21 @@ async function ocrCanvas(file){
  const w=bm.naturalWidth||bm.width,h=bm.naturalHeight||bm.height,L=Math.max(w,h),s=L>2200?2200/L:Math.min(2.5,Math.max(1,2000/L));
  const c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);bm.close&&bm.close();return c}
 function turned(c,q){const d=document.createElement('canvas');d.width=q%2?c.height:c.width;d.height=q%2?c.width:c.height;const x=d.getContext('2d');x.translate(d.width/2,d.height/2);x.rotate(q*Math.PI/2);x.drawImage(c,-c.width/2,-c.height/2);return d}
-const hasMrz=t=>{const r=parseDoc(t);return !!(r.number||r.eid||r.surname||r.mrzNat)&&!!r.dob};
-async function mrzText(c){if(mrzOff)return '';
- try{if(!mrzWorker)mrzWorker=await Tesseract.createWorker('mrz',1,{langPath:MRZDATA,gzip:false})}catch(e){console.warn('mrz data',e);mrzOff=true;return ''}
- let best='';for(const q of [0,1,3]){const r=await mrzWorker.recognize(q?turned(c,q):c,{rotateAuto:true}),t=r.data.text||'';if(hasMrz(t))return t;if(!q)best=t}
- return best}
-async function ocrText(file,mrz){await loadScript(OCRJS);const c=await ocrCanvas(file);
- const m=mrz?await mrzText(c):'';
+const hasMrz=t=>!!parseDoc(t).mrzOK;
+/* tilt of the text lines, in degrees (-15..15): sharpest row profile of the letter edges on a small copy */
+function skewOf(c){try{const s=420/Math.max(c.width,c.height),w=Math.max(8,Math.round(c.width*s)),h=Math.max(8,Math.round(c.height*s)),d=document.createElement('canvas');d.width=w;d.height=h;const x=d.getContext('2d',{willReadFrequently:true});x.drawImage(c,0,0,w,h);
+  const p=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h);for(let i=0;i<w*h;i++)g[i]=p[i*4]*.3+p[i*4+1]*.59+p[i*4+2]*.11;
+  const xs=[],ys=[];for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++)if(Math.abs(g[y*w+X+1]-g[y*w+X-1])>40){xs.push(X-w/2);ys.push(y-h/2)}
+  if(xs.length<60)return 0;const n=xs.length,R=w+h,H=new Int32Array(2*R+1);let best=0,bs=-1;
+  for(let a=-15;a<=15;a+=.5){const t=a*Math.PI/180,co=Math.cos(t),si=Math.sin(t);H.fill(0);for(let i=0;i<n;i++)H[Math.round(ys[i]*co-xs[i]*si)+R]++;let sc=0;for(let i=0;i<H.length;i++)sc+=H[i]*H[i];if(sc>bs*1.0005){bs=sc;best=a}}
+  return best}catch(e){return 0}}
+function straight(c){const a=skewOf(c);if(Math.abs(a)<.5)return c;const d=document.createElement('canvas');d.width=c.width;d.height=c.height;const x=d.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,d.width,d.height);x.translate(d.width/2,d.height/2);x.rotate(-a*Math.PI/180);x.drawImage(c,-c.width/2,-c.height/2);return d}
+async function mrzText(c){const c0=straight(c);if(mrzOff)return{t:'',c:c0};
+ try{if(!mrzWorker)mrzWorker=await Tesseract.createWorker('mrz',1,{langPath:MRZDATA,gzip:false})}catch(e){console.warn('mrz data',e);mrzOff=true;return{t:'',c:c0}}
+ for(const q of [0,1,3]){const cq=q?straight(turned(c,q)):c0,r=await mrzWorker.recognize(cq),t=r.data.text||'';if(hasMrz(t))return{t,c:cq}}
+ return{t:'',c:c0}}
+async function ocrText(file,mrz){await loadScript(OCRJS);let c=await ocrCanvas(file),m='';
+ if(mrz){const r=await mrzText(c);m=r.t;c=r.c}else c=straight(c);
  if(!ocrWorker)ocrWorker=await Tesseract.createWorker('eng');
  const r=await ocrWorker.recognize(c,{rotateAuto:true});return (m?m+'\n':'')+(r.data.text||'')}
 const ocrLimit=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);
@@ -878,22 +886,28 @@ const yymmdd=(s,future)=>{const y=+s.slice(0,2),m=+s.slice(2,4),d=+s.slice(4,6),
 const ICAO={D:'DEU',GBD:'GBR',GBN:'GBR',GBO:'GBR',GBS:'GBR',GBP:'GBR',UNA:'',UNO:'',XXA:'',XXB:'',XXC:''};
 function parseDoc(raw){const T=String(raw||'').replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c)),out={};
  /* machine-readable zone (passports, ID cards) */
- const L=T.split(/\n/).map(l=>l.replace(/[«‹]/g,'<').replace(/\s+/g,'').toUpperCase()).filter(l=>l.length>=25&&/^[A-Z0-9<]+$/.test(l)&&(/</.test(l)||/^[IAC][A-Z][A-Z]{3}[A-Z0-9]{20,27}$/.test(l)));
- const dig=s=>s.replace(/O|Q|D/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2').replace(/G/g,'6');
+ const L=T.split(/\n/).map(l=>l.replace(/[«‹]/g,'<').replace(/\s+/g,'').toUpperCase()).filter(l=>l.length>=20&&/^[A-Z0-9<]+$/.test(l));
+ const dig=s=>(s||'').replace(/O|Q|D/g,'0').replace(/[IL]/g,'1').replace(/S/g,'5').replace(/B/g,'8').replace(/Z/g,'2').replace(/G/g,'6');
  const nm=s=>(s||'').replace(/</g,' ').replace(/\s+/g,' ').trim();
  /* check digits: a reading whose check digit is right replaces one whose check digit is wrong */
  const cd=s=>{let t=0;for(let i=0;i<s.length;i++){const ch=s[i],v=ch==='<'?0:/\d/.test(ch)?+ch:ch.charCodeAt(0)-55;t+=v*[7,3,1][i%3]}return String(t%10)};
  const sure={},setf=(k,v,good)=>{if(v&&(!out[k]||(good&&!sure[k]))){out[k]=v;sure[k]=!!good}};
- for(let i=0;i<L.length;i++){const l=L[i];let m;
-  if(l.length>=40&&(m=l.match(/^([A-Z0-9<]{9})([0-9A-Z<])([A-Z<]{3})([0-9A-Z]{6})([0-9A-Z<])([MFX<])([0-9A-Z]{6})([0-9A-Z<])?/))){
-   setf('number',m[1].replace(/</g,''),cd(m[1])===dig(m[2]));setf('nat',m[3].replace(/</g,''),/^[A-Z]{3}$/.test(m[3]));
-   setf('dob',yymmdd(dig(m[4])),cd(dig(m[4]))===dig(m[5]));setf('expiry',yymmdd(dig(m[7]),true),!!m[8]&&cd(dig(m[7]))===dig(m[8]));
-   const p=(L[i-1]||'').match(/^P.([A-Z<]{3})([A-Z<]+)/);if(p&&!out.surname){const[sur,giv]=p[2].split('<<');out.surname=nm(sur);out.given=nm(giv)}continue}
-  const l2=(L[i+1]||'').match(/^([0-9A-Z]{6})([0-9A-Z<])([MFX<])([0-9A-Z]{6})([0-9A-Z<])([A-Z<]{3})/);
-  if(l.length<36&&l2&&(m=l.match(/^[IAC][A-Z<]([A-Z<]{3})([A-Z0-9<]{9})([0-9A-Z<])([0-9A-Z<]{0,15})/))){
-   out.mrzNat=out.mrzNat||m[1].replace(/</g,'');const opt=dig(m[4]);if(/^784\d{12}/.test(opt))setf('eid',opt.slice(0,15),true);else setf('number',m[2].replace(/</g,''),cd(m[2])===dig(m[3]));
-   setf('dob',yymmdd(dig(l2[1])),cd(dig(l2[1]))===dig(l2[2]));setf('expiry',yymmdd(dig(l2[4]),true),cd(dig(l2[4]))===dig(l2[5]));setf('nat',l2[6].replace(/</g,''),/^[A-Z]{3}$/.test(l2[6]));
-   const l3=(L[i+2]||'').split('<<');if(l3.length>1&&/^[A-Z]/.test(l3[0])&&!out.surname){out.surname=nm(l3[0]);out.given=nm(l3[1])}}}
+ const names=(str)=>{if(out.surname||!str)return;const a=str.split('<<');if(a.length>1&&/^[A-Z]/.test(a[0])&&/[A-Z]/.test(a[1])){out.surname=nm(a[0]);out.given=nm(a[1])}};
+ /* the birth-date / sex / expiry block is the anchor: it is found anywhere in the line, so a misread or extra letter before it does no harm */
+ const core=l=>{let best=null;for(let i=0;i+15<=l.length;i++){const d=dig(l.substr(i,6)),e=dig(l.substr(i+8,6));if(!/^\d{6}$/.test(d)||!/^\d{6}$/.test(e)||!/[MFX<]/.test(l[i+7]))continue;
+   const dob=yymmdd(d),exp=yymmdd(e,true);if(!dob||!exp)continue;const g1=cd(d)===dig(l[i+6]),g2=cd(e)===dig(l[i+14]),sc=g1+g2;if(!best||sc>best.sc)best={i,dob,exp,g1,g2,sc}}
+  return best&&(best.sc||/</.test(l))?best:null};
+ for(let k=0;k<L.length;k++){const l=L[k],c=core(l);if(!c)continue;out.mrzOK=true;
+  setf('dob',c.dob,c.g1);setf('expiry',c.exp,c.g2);
+  if(c.i>=10){const pre=l.slice(0,c.i);let num=pre.substr(0,9),good=cd(num)===dig(pre[9]);
+    for(let o=1;!good&&o+10<=pre.length&&o<4;o++)if(cd(pre.substr(o,9))===dig(pre[o+9])){num=pre.substr(o,9);good=true}
+    setf('number',num.replace(/</g,''),good);const n3=pre.slice(-3);if(/^[A-Z]{3}$/.test(n3))setf('nat',n3,true);
+    let pm=null;for(const x of [L[k-1],...L]){if(x&&(pm=x.match(/^P[A-Z<]([A-Z<]{3})([A-Z<]*<<[A-Z<]*)/)))break}
+    if(pm){names(pm[2]);if(/^[A-Z]{3}$/.test(pm[1]))setf('nat',pm[1],false)}}
+  else{const n3=l.substr(c.i+15,3);if(/^[A-Z]{3}$/.test(n3))setf('nat',n3,true);
+    const m=(L[k-1]||'').match(/^[IAC][A-Z<]([A-Z<]{3})([A-Z0-9<]{9})([0-9A-Z<])([0-9A-Z<]{0,15})/);
+    if(m){out.mrzNat=out.mrzNat||m[1].replace(/</g,'');const opt=dig(m[4]);if(/^784\d{12}/.test(opt))setf('eid',opt.slice(0,15),true);else setf('number',m[2].replace(/</g,''),cd(m[2])===dig(m[3]))}
+    names(L[k+1])}}
  if(out.nat&&ICAO[out.nat]!==undefined)out.nat=ICAO[out.nat];
  /* Emirates ID number (784-YYYY-NNNNNNN-C) */
  const flat=T.replace(/[\s\-–.]/g,'');const e=flat.match(/784(19|20)\d{10}/);if(e)out.eid=out.eid||e[0];
