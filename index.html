@@ -725,7 +725,11 @@ function carry(remote,local){if(!local)return remote;const o={...remote};
  return o}
 function mergeDead(a,b){const o={...a};for(const k in b||{})o[k]=Math.max(o[k]||0,b[k]);return o}
 function mergeArr(local,remote,dd){const m=new Map(local.map(x=>[x.id,x]));
- for(const r of remote||[]){const l=m.get(r.id);if(!l||(r.u||0)>(l.u||0))m.set(r.id,carry(r,l))}
+ for(const r of remote||[]){const l=m.get(r.id),rw=!l||(r.u||0)>(l.u||0),w=rw?carry(r,l):l,x=rw?l:r;if(rw)m.set(r.id,w);
+  /* photo lists of a person are joined, never replaced: a photo is left out only when it was deleted on purpose */
+  if(x&&!w.kind&&(x.mem||x.files)){let add=0;for(const k of ['mem','files'])for(const f of x[k]||[]){const has=g=>(f.fid&&g.fid===f.fid)||(f.driveId&&g.driveId===f.driveId);
+    if(dd[f.fid]||(f.driveId&&f.driveId===w.photoD)||(w.mem||[]).some(has)||(w.files||[]).some(has))continue;(w[k]=w[k]||[]).push({...f});add++}
+   if(add)w.u=Math.max(w.u||0,x.u||0)+1}}
  return[...m.values()].filter(x=>!(dd[x.id]&&dd[x.id]>=(x.u||0)))}
 
 /* sync */
@@ -738,6 +742,7 @@ async function sync(interactive){if(!driveOn())return setSync('off');if(syncing)
   try{const r0=await readJson(vaultId);dead=mergeDead(dead,r0.dead);M=famOrder(mergeArr(M,r0.members,dead));C=mergeArr(C,r0.cars,dead);D=mergeArr(D,r0.docs,dead);
    await replaceStore('members',M);await replaceStore('cars',C);await replaceStore('docs',D);await setMeta('dead',dead);render()}catch(e){if(e.status===401||e.status===404)throw e;console.warn('pull',e)}
   const tree=async()=>{try{await retry404(buildTree)}catch(e){if(e.status===401)throw e;console.warn('tree',e)}};await tree();
+  try{const back=await adoptPhotos();if(back){render();toast((LANG==='en'?'Photos brought back from Drive: ':'صور أُعيدت من Drive: ')+back)}}catch(e){if(e.status===401)throw e;console.warn('adopt',e)}
   const vk=localStorage.getItem('kh_vplace');try{const k=await retry404(()=>placeFile(vaultId,CFG.vaultName,['00_البيانات'],vk));localStorage.setItem('kh_vplace',k)}catch(e){console.warn('vault place',e)}
   const one=async(store,rec,blobKey,idKey,keyKey,name,path)=>{try{
     if(rec[blobKey]&&!rec[idKey]){rec[idKey]=await retry404(async()=>uploadBlob(rec[blobKey],name,await folderAt(path)));rec[keyKey]=FC[folderId+'/'+path.join('/')]+'/'+name;return true}
@@ -770,6 +775,17 @@ async function twinCheck(){try{if(Date.now()-(+localStorage.getItem('kh_twin')||
   if(!cur||own(cur)!==userEmail||!other)return;localStorage.setItem('kh_twin',Date.now());
   if(await ask((LANG==='en'?'':'شاركك ')+(other.owners[0].displayName||own(other))+(LANG==='en'?' shared the family file with you, but this device works on a separate file of your own, so neither of you sees what the other adds.\nMove to the shared family file? Your papers move with you.':' ملف العائلة، لكن هذا الجهاز يعمل على ملف آخر خاص بك، لذلك لا يرى أحدكما ما يضيفه الآخر.\nهل تنتقل إلى ملف العائلة المشترك؟ أوراقك تنتقل معك.')))
    {FC={};localStorage.removeItem('kh_fc');localStorage.removeItem('kh_root');localStorage.removeItem('kh_vplace');await useVault(other.id,other.parents[0])}}catch(e){console.warn('twin',e)}}
+/* once a day: a photo that sits in a person's photo folder in Drive but is not listed in the app (its upload finished and the save after it failed) is listed again */
+async function adoptPhotos(force){if(!force&&Date.now()-(+localStorage.getItem('kh_adopt')||0)<43200000)return 0;let n=0;
+ const used=new Set(trashQ.map(t=>t.id));for(const d of D)for(const f of d.files||[])f.driveId&&used.add(f.driveId);
+ for(const m of M){m.photoD&&used.add(m.photoD);for(const k of ['mem','files'])for(const f of m[k]||[])f.driveId&&used.add(f.driveId)}
+ const gone=Object.keys(dead);
+ for(const m of M){let ch=false;for(const [sub,key] of [['ذكريات','mem'],['شخصية','files']]){let kids=[];try{kids=await kidsOf(await folderAt(phDir(m,sub)))}catch(e){if(e.status===401)throw e;console.warn('adopt',e);continue}
+   for(const f of kids){if(used.has(f.id)||!/^image\//.test(f.mimeType||''))continue;const six=(f.name.match(/_([0-9a-f]{6})\.\w+$/i)||[])[1]||'';if(six&&gone.some(k=>k.startsWith(six)))continue;
+    (m[key]=m[key]||[]).push({fid:six?six+uid().slice(6):uid(),name:f.name,mime:f.mimeType,driveId:f.id,dk:''});used.add(f.id);ch=true;n++}}
+  if(ch){m.u=Date.now();await put('members',m)}}
+ try{for(const f of await kidsOf(folderId," and name contains '_قراءة_مؤقتة_'")){const t=+(f.name.match(/(\d{13})$/)||[])[1]||0;if(Date.now()-t>600000)await gfetch(API+'/'+f.id+'?supportsAllDrives=true',{method:'DELETE'}).catch(()=>{})}}catch(e){if(e.status===401)throw e}
+ localStorage.setItem('kh_adopt',Date.now());return n}
 async function markDead(id,items){dead[id]=Date.now();await setMeta('dead',dead);for(const it of items||[])if(it&&it.id)trashQ.push(it);await setMeta('trash',trashQ)}
 const docArc=d=>{const p=arcOf(docPath(d));return(d.files||[]).filter(f=>f.driveId).map(f=>({id:f.driveId,p}))};
 
@@ -1181,7 +1197,7 @@ async function openPhotos(id){const fam=id==='fam',m=fam?null:mem(id);if(!fam&&!
   for(const[rec,f]of need)if(f&&!f.blob&&f.driveId)try{f.blob=await getMedia(f.driveId);got=true;await put(fam?'docs':'members',rec)}catch(e){}
   if(got&&$('#phOv').classList.contains('show')){draw();if(!fam)render()}}}
 async function delMemPh(id,fid){if(!await ask('هل تريد حذف هذه الصورة؟'+(driveOn()?' تُنقل نسختها في Drive إلى مجلد _أرشيف.':'')))return;const m=mem(id),i=(m.mem||[]).findIndex(f=>f.fid===fid);if(i<0)return;
- const did=m.mem[i].driveId;m.mem.splice(i,1);if(did){trashQ.push({id:did,p:arcOf(memPath(m))});await setMeta('trash',trashQ)}
+ const did=m.mem[i].driveId;m.mem.splice(i,1);dead[fid]=Date.now();await setMeta('dead',dead);if(did){trashQ.push({id:did,p:arcOf(memPath(m))});await setMeta('trash',trashQ)}
  m.u=Date.now();await put('members',m);render();queueSync();openPhotos(id)}
 async function delFamPh(did){if(!await ask('هل تريد حذف هذه الصورة؟'+(driveOn()?' تُنقل نسختها في Drive إلى مجلد _أرشيف.':'')))return;const d=D.find(x=>x.id===did);if(!d)return;
  await markDead(did,docArc(d));await del('docs',did);await load();queueSync();openPhotos('fam')}
@@ -1190,7 +1206,7 @@ async function mainPhoto(id,fid){const m=mem(id),i=(m.files||[]).findIndex(f=>f.
  m.photo=f.blob||null;m.photoD=f.driveId||'';m.photoK='';if(old)m.files[i]=old;else m.files.splice(i,1);
  m.u=Date.now();await put('members',m);render();queueSync();openPhotos(id);toast('تم تعيين الصورة الرئيسية ✔')}
 async function delPhoto(id,fid){if(!await ask('هل تريد حذف هذه الصورة؟'+(driveOn()?' تُنقل نسختها في Drive إلى مجلد _أرشيف.':'')))return;const m=mem(id);let did='';
- if(fid){const i=(m.files||[]).findIndex(f=>f.fid===fid);if(i<0)return;did=m.files[i].driveId;m.files.splice(i,1)}
+ if(fid){const i=(m.files||[]).findIndex(f=>f.fid===fid);if(i<0)return;did=m.files[i].driveId;m.files.splice(i,1);dead[fid]=Date.now();await setMeta('dead',dead)}
  else{did=m.photoD;const n=(m.files||[]).shift();m.photo=n?.blob||null;m.photoD=n?.driveId||'';m.photoK=''}
  if(did){trashQ.push({id:did,p:arcOf(memPath(m))});await setMeta('trash',trashQ)}
  m.u=Date.now();await put('members',m);render();queueSync();openPhotos(id)}
@@ -1486,7 +1502,7 @@ if(!leaving)openDB().then(async()=>{await unlockGate();navigator.storage?.persis
  .catch(e=>$('#main').innerHTML='<div class="empty">لم يسمح المتصفح بالتخزين: '+esc(e.message)+'</div>');
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 /* the version in use is shown at the bottom; an open page notices a newer version by itself and reloads when no form is open */
-const BUILD='30.11-1637c';{const d=document.createElement('div');d.id='buildTag';d.dir='ltr';d.style.cssText='text-align:center;font-size:11px;opacity:.45;padding:14px 0 26px';d.textContent='v '+BUILD;document.body.appendChild(d)}
+const BUILD='30.11-1654d';{const d=document.createElement('div');d.id='buildTag';d.dir='ltr';d.style.cssText='text-align:center;font-size:11px;opacity:.45;padding:14px 0 26px';d.textContent='v '+BUILD;document.body.appendChild(d)}
 let pageTag=null,newVer=false;
 async function verCheck(){try{if(document.hidden||!navigator.onLine)return;if(!newVer){const r=await fetch('./index.html?v='+Date.now(),{method:'HEAD',cache:'no-store'}),t=r.ok&&(r.headers.get('etag')||r.headers.get('last-modified'));if(!t)return;if(pageTag===null){pageTag=t;return}if(t===pageTag)return;const m=(await (await fetch('./index.html?v='+Date.now(),{cache:'no-store'})).text()).match(/const BUILD='([^']+)'/);if(!m||m[1]===BUILD){pageTag=t;return}newVer=true}
   if(document.querySelector('.ov.show:not(#lockOv)')||syncing){if(newVer!=='told'){newVer='told';toast(LANG==='en'?'A new version is ready - it loads when you close this window':'يوجد إصدار جديد من البرنامج — يُحمَّل عند إغلاق هذه النافذة')}return}
