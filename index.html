@@ -1424,11 +1424,11 @@ if(!leaving)openDB().then(async()=>{await unlockGate();navigator.storage?.persis
  .catch(e=>$('#main').innerHTML='<div class="empty">لم يسمح المتصفح بالتخزين: '+esc(e.message)+'</div>');
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 /* the version in use is shown at the bottom; an open page notices a newer version by itself and reloads when no form is open */
-const BUILD='30.11-0902';{const d=document.createElement('div');d.id='buildTag';d.dir='ltr';d.style.cssText='text-align:center;font-size:11px;opacity:.45;padding:14px 0 26px';d.textContent='v '+BUILD;document.body.appendChild(d)}
+const BUILD='30.11-0915';{const d=document.createElement('div');d.id='buildTag';d.dir='ltr';d.style.cssText='text-align:center;font-size:11px;opacity:.45;padding:14px 0 26px';d.textContent='v '+BUILD;document.body.appendChild(d)}
 let pageTag=null,newVer=false;
-async function verCheck(){try{if(document.hidden||!navigator.onLine)return;if(!newVer){const r=await fetch('./index.html?v='+Date.now(),{method:'HEAD',cache:'no-store'}),t=r.ok&&(r.headers.get('etag')||r.headers.get('last-modified'));if(!t)return;if(pageTag===null){pageTag=t;return}if(t===pageTag)return;newVer=true}
+async function verCheck(){try{if(document.hidden||!navigator.onLine)return;if(!newVer){const r=await fetch('./index.html?v='+Date.now(),{method:'HEAD',cache:'no-store'}),t=r.ok&&(r.headers.get('etag')||r.headers.get('last-modified'));if(!t)return;if(pageTag===null){pageTag=t;return}if(t===pageTag)return;const m=(await (await fetch('./index.html?v='+Date.now(),{cache:'no-store'})).text()).match(/const BUILD='([^']+)'/);if(!m||m[1]===BUILD){pageTag=t;return}newVer=true}
   if(document.querySelector('.ov.show:not(#lockOv)')||syncing){if(newVer!=='told'){newVer='told';toast(LANG==='en'?'A new version is ready - it loads when you close this window':'يوجد إصدار جديد من البرنامج — يُحمَّل عند إغلاق هذه النافذة')}return}
-  location.reload()}catch(e){}}
+  if(Date.now()-(+sessionStorage.getItem('kh_rl')||0)<600000)return;sessionStorage.setItem('kh_rl',Date.now());location.reload()}catch(e){}}
 verCheck();document.addEventListener('visibilitychange',()=>{if(!document.hidden)verCheck()});setInterval(verCheck,60000);
 </script>
 </body>
